@@ -75,11 +75,8 @@ npm run lint
 - Berachain
 - Arbitrum
 - Base
-- BSC
 - Linea
-- Sei
 - HyperEVM
-- Monad
 - And more
 
 ## License
