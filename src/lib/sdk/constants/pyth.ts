@@ -3,6 +3,16 @@ import { ChainId } from './chainId'
 // Off-chain Pyth price source, resolved per chain. Arbitrum, Linea, HyperEVM,
 // Robinhood, and Berachain use BrownFi's BE proxy, which returns the same
 // response shape as Hermes and feeds the keeper-backed V3 oracle used by those routers.
+// Chains where the FE must NOT send a Pyth update blob: the router's oracle is
+// keeper-fed on-chain, so every updateData argument is the empty bytes '0x'.
+// Feed ids and off-chain price reads stay on (USD display, add-liquidity slippage
+// floors); only the in-tx update is dropped. Robinhood joined 2026-11-20 (team
+// request: prices are read on-chain). Verified by eth_call that day: every live
+// RBH pool quotes with '0x' and WETH/USDG addLiquidity succeeds with '0x'.
+const EMPTY_UPDATE_DATA_CHAINS = new Set<number>([ChainId.ROBINHOOD_MAINNET])
+export const usesEmptyPythUpdateData = (chainId?: number): boolean =>
+  chainId != null && EMPTY_UPDATE_DATA_CHAINS.has(chainId)
+
 const HERMES_UPDATES = 'https://hermes.pyth.network/v2/updates/price/latest'
 const API_BASE = (import.meta.env.VITE_API_URL || 'https://api.brownfi.io').replace(/\/$/, '')
 const PROXY_UPDATES = `${API_BASE}/pyth/v2/updates/price/latest`

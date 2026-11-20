@@ -235,8 +235,10 @@ export const PYTH_ADDRESS: Record<number, string> = {
   // router/zap). Old config 0xff1a0f… was the official Pyth, which this deployment
   // does not use — sending its blobs reverted StalePrice.
   [ChainId.ARBITRUM_MAINNET]: '0xC8fB14C8F54A20a04ABDd24b2B33C2bd6B4E2ad9',
-  // Robinhood: router.PYTH() custom oracle (getUpdateFee=0, keeper-fed like Bera/Linea).
-  [ChainId.ROBINHOOD_MAINNET]: '0xa80258Eea4BA0865610eb239045737D08929c40b',
+  // Robinhood: router.PYTH() custom oracle, keeper-fed. Re-read live 2026-11-20:
+  // router and zap both return 0x8678b0C3… (145-byte proxy); the previous
+  // 0xa80258Ee… is no longer what the router reads.
+  [ChainId.ROBINHOOD_MAINNET]: '0x8678b0C38EdaF88e8613B49Fee67B3d81175e7F6',
   [ChainId.BSC_MAINNET]: '0x4D7E825f80bDf85e913E0DD2A2D54927e9dE1594',
   [ChainId.BASE_MAINNET]: '0x8250f4aF4B972684F7b336503E2D6dFeDeB1487a',
   [ChainId.BERA_MAINNET]: '0x2880aB155794e7179c9eE2e38200202908C17B43',
