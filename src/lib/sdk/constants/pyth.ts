@@ -15,7 +15,12 @@ import { ChainId } from './chainId'
 // lookups and off-chain Hermes price reads (USD display) stay enabled; only the
 // in-tx update is dropped, because pushing a blob the keeper already owns is
 // redundant (and the custom oracle rejects it).
-const EMPTY_UPDATE_DATA_CHAINS = new Set<number>([ChainId.HEMI_MAINNET])
+// Robinhood joined 2026-11-20: prices are read on-chain, so the FE stops sending
+// the blob there too (team request). Verified via eth_call the same day: every live
+// RBH pool quotes with '0x' and WETH/USDG addLiquidity succeeds with '0x'. Caveat:
+// a token whose feed the keeper does not push (MSFT/TSLA were ~54 days old) now
+// reverts StalePrice instead of being refreshed by the blob.
+const EMPTY_UPDATE_DATA_CHAINS = new Set<number>([ChainId.HEMI_MAINNET, ChainId.ROBINHOOD_MAINNET])
 export const usesEmptyPythUpdateData = (chainId?: number): boolean =>
   chainId != null && EMPTY_UPDATE_DATA_CHAINS.has(chainId)
 

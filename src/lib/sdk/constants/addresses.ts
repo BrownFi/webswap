@@ -303,8 +303,10 @@ export const PYTH_ADDRESS: Record<number, string> = {
   [ChainId.SEPOLIA]: '0xDd24F84d36BF92C65F92307595335bdFab5Bbd21',
   [ChainId.ARBITRUM_SEPOLIA]: '0x4374e5a8b9C22271E9EB878A2AA31DE97DF15DAF',
   [ChainId.ARBITRUM_MAINNET]: '0xC8fB14C8F54A20a04ABDd24b2B33C2bd6B4E2ad9',
-  // Robinhood: router.PYTH() custom oracle (getUpdateFee=0, keeper-fed like Bera/Linea).
-  [ChainId.ROBINHOOD_MAINNET]: '0xa80258Eea4BA0865610eb239045737D08929c40b',
+  // Robinhood: router.PYTH() custom oracle, keeper-fed. Re-read live 2026-11-20:
+  // router and zap both return 0x8678b0C3… (145-byte proxy, like Hemi's); the
+  // previous 0xa80258Ee… is no longer what the router reads.
+  [ChainId.ROBINHOOD_MAINNET]: '0x8678b0C38EdaF88e8613B49Fee67B3d81175e7F6',
   // Hemi: router.PYTH() custom oracle, read live 2026-10-11. Keeper-fed with the
   // CANONICAL Pyth feed ids (factory.priceFeedIds returns e.g. the standard
   // ETH/USD id), which is why the FE never sends an update blob on this chain.
