@@ -109,6 +109,14 @@
       "logoURI": "https://cdn.robinhood.com/ncw_assets/logos/0x2e0847e8910a9732eb3fb1bb4b70a580adad4fe3.png"
     },
     {
+      "chainId": 4663,
+      "address": "0xbbB6c29bCc3a1028A2B54310DF73F4F7A3bcB373",
+      "name": "Anthropic, PBC Class A Common Stock • Robinhood Token",
+      "symbol": "ANT",
+      "decimals": 18,
+      "logoURI": "/images/ant.png"
+    },
+    {
       "chainId": 1,
       "address": "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9",
       "name": "Aave",
