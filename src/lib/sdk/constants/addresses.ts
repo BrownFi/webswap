@@ -392,10 +392,15 @@ export const RPC_FALLBACKS: Record<number, string[]> = {
   // stalled every read with nowhere to rotate to. Both alternates verified 2026-10-22:
   // eth_chainId 0x1237, head within a few blocks of the official node, and they serve
   // eth_call (read the live BF-V3 LP totalSupply through each).
+  // Order = preference (viem fallback() and the ethers FallbackProvider both try
+  // the first URL until it FAILS, not until it is slow). Measured 2026-11-23 with
+  // the same eth_call: official node 1.4–2.0 s per call, drpc / publicnode ~80 ms.
+  // A swap quote runs ~8–16 sequential reads, so the official node first made the
+  // beta UI take 15–30 s to show a quote. It stays last as the backstop.
   [ChainId.ROBINHOOD_MAINNET]: [
-    'https://rpc.mainnet.chain.robinhood.com',
     'https://robinhood.drpc.org',
     'https://robinhood-rpc.publicnode.com',
+    'https://rpc.mainnet.chain.robinhood.com',
   ],
   [ChainId.HEMI_MAINNET]: ['https://rpc.hemi.network/rpc', 'https://hemi.drpc.org'],
   [ChainId.BSC_MAINNET]: ['https://bsc-dataseed1.defibit.io', 'https://bsc-dataseed1.ninicoin.io', 'https://bsc.drpc.org'],
