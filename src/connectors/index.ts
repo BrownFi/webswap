@@ -109,7 +109,15 @@ const robinhood: Chain = {
   name: 'Robinhood',
   nativeCurrency: { decimals: 18, name: 'Ether', symbol: 'ETH' },
   rpcUrls: {
-    default: { http: ['https://rpc.mainnet.chain.robinhood.com'] },
+    // Fast public RPCs first: the official node answers in 1.4–2.0 s per call vs
+    // ~80 ms for these. http[0] also backs the ethers read-only provider.
+    default: {
+      http: [
+        'https://robinhood.drpc.org',
+        'https://robinhood-rpc.publicnode.com',
+        'https://rpc.mainnet.chain.robinhood.com',
+      ],
+    },
   },
   blockExplorers: {
     default: { name: 'Robinhood Chain Explorer', url: 'https://robinhoodchain.blockscout.com' },

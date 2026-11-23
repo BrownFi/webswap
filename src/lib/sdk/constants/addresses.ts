@@ -287,7 +287,9 @@ export const RPC_URLS: Record<number, string> = {
   [ChainId.U2U_MAINNET]: 'https://rpc-mainnet.u2u.xyz',
   [ChainId.ARBITRUM_SEPOLIA]: 'https://sepolia-rollup.arbitrum.io/rpc',
   [ChainId.ARBITRUM_MAINNET]: 'https://arb1.arbitrum.io/rpc',
-  [ChainId.ROBINHOOD_MAINNET]: 'https://rpc.mainnet.chain.robinhood.com',
+  // drpc, not the official node: measured 2026-11-23 the official RPC answers in
+  // 1.4–2.0 s per call vs ~80 ms for drpc / publicnode.
+  [ChainId.ROBINHOOD_MAINNET]: 'https://robinhood.drpc.org',
   [ChainId.BERA_MAINNET]: 'https://rpc.berachain.com',
   [ChainId.HYPER_EVM]: 'https://rpc.hyperliquid.xyz/evm',
   [ChainId.LINEA_MAINNET]: 'https://rpc.linea.build',
@@ -314,7 +316,14 @@ export const RPC_FALLBACKS: Record<number, string[]> = {
     'https://developer-access-mainnet.base.org',
   ],
   [ChainId.ARBITRUM_MAINNET]: ['https://arb1.arbitrum.io/rpc', 'https://arbitrum.drpc.org', 'https://arbitrum.therpc.io'],
-  [ChainId.ROBINHOOD_MAINNET]: ['https://rpc.mainnet.chain.robinhood.com'],
+  // Order = preference: viem fallback() stays on the first URL until it FAILS,
+  // not until it is slow. The official node (1.4–2.0 s per call vs ~80 ms) is the
+  // backstop; a swap quote runs ~8–16 sequential reads.
+  [ChainId.ROBINHOOD_MAINNET]: [
+    'https://robinhood.drpc.org',
+    'https://robinhood-rpc.publicnode.com',
+    'https://rpc.mainnet.chain.robinhood.com',
+  ],
   [ChainId.BSC_MAINNET]: ['https://bsc-dataseed1.defibit.io', 'https://bsc-dataseed1.ninicoin.io', 'https://bsc.drpc.org'],
   [ChainId.LINEA_MAINNET]: ['https://rpc.linea.build', 'https://1rpc.io/linea', 'https://linea.drpc.org'],
   [ChainId.SEI_MAINNET]: ['https://evm-rpc.sei-apis.com', 'https://sei.drpc.org', 'https://sei-evm-rpc.publicnode.com'],
