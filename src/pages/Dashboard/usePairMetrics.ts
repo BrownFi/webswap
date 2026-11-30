@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { VERSION } from 'lib/sdk/constants/addresses'
 import { graphqlFetcher } from 'utils/graphql'
-import { ROBINHOOD_GAUGE_HISTORY, type RobinhoodGaugeHistory } from './robinhoodGauge'
+import { fetchRobinhoodGaugeHistory, type RobinhoodGaugeHistory } from './robinhoodGauge'
 import type { DashboardPeriod, RevenueChainRow } from './useRevenueDashboard'
 
 const V3_PAIR_METRICS_QUERY = `
@@ -74,6 +74,7 @@ type RawPair = {
   hourly?: RawDay[]
   hemi?: boolean
   robinhood?: boolean
+  gaugeHistory?: RobinhoodGaugeHistory
 }
 
 export type DashboardPairMetric = {
@@ -106,8 +107,10 @@ function num(value: unknown): number {
 }
 
 async function fetchV3PairMetrics(chainId: number): Promise<RawPair[]> {
-  const gaugePairs = Object.keys(ROBINHOOD_GAUGE_HISTORY)
-  const gaugeHourStart = Math.floor(Math.min(...Object.values(ROBINHOOD_GAUGE_HISTORY).map((history) => history.startedAt), Date.now() / 1000 - 30 * 86_400) / 3_600) * 3_600
+  // Robinhood gauges come from the indexer's fee-split events, not a hand-kept list.
+  const gaugeHistory = chainId === 4663 ? await fetchRobinhoodGaugeHistory() : {}
+  const gaugePairs = Object.keys(gaugeHistory)
+  const gaugeHourStart = Math.floor(Math.min(...Object.values(gaugeHistory).map((history) => history.startedAt), Date.now() / 1000 - 30 * 86_400) / 3_600) * 3_600
   const data = (await graphqlFetcher({
     operationName: 'DashboardPairMetrics',
     query: V3_PAIR_METRICS_QUERY,
@@ -132,6 +135,7 @@ async function fetchV3PairMetrics(chainId: number): Promise<RawPair[]> {
     days: daysByPair.get(pair.id.toLowerCase()) ?? [],
     hourly: hoursByPair.get(pair.id.toLowerCase()) ?? [],
     robinhood: chainId === 4663,
+    gaugeHistory: gaugeHistory[pair.id.toLowerCase()],
   }))
 }
 
@@ -174,7 +178,7 @@ function feeApr(fee: number, tvl: number, period: DashboardPeriod, availableDays
 }
 
 function gaugeRevenue(pair: RawPair, period: DashboardPeriod) {
-  const history = ROBINHOOD_GAUGE_HISTORY[pair.id.toLowerCase()]
+  const history = pair.gaugeHistory
   if (!history || !pair.hourly?.length) return undefined
   const cutoff = period === '24h' ? Date.now() / 1000 - 86_400 : period === '7d' ? Date.now() / 1000 - 7 * 86_400 : period === '30d' ? Date.now() / 1000 - 30 * 86_400 : 0
   return pair.hourly.reduce((total, hour) => {
@@ -207,7 +211,7 @@ function normalizePair(pair: RawPair, period: DashboardPeriod): DashboardPairMet
   const tvl = num(pair.tvl) || (pair.days[0]?.tvl ?? 0)
   const history = pair.days.map((day) => {
     const timestamp = num(day.key)
-    const gaugeHistory = ROBINHOOD_GAUGE_HISTORY[pair.id.toLowerCase()]
+    const gaugeHistory = pair.gaugeHistory
     const gaugeSplit = isGauge && gaugeHistory ? gaugeSplitAt(gaugeHistory, timestamp) : 0
     const revenue = isHemi
       ? day.fee * 0.1

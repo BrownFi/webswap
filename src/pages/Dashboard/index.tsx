@@ -20,6 +20,8 @@ import hemiUsdtLogo from 'assets/images/hemi-usdt.png'
 import hemiWbtcLogo from 'assets/images/hemi-wbtc.svg'
 import {
   useRevenueDashboard,
+  KYBER_VOLUME_CHAINS,
+  ZERO_X_VOLUME_CHAINS,
   type RevenueChainRow,
   type RevenueStatsBreakdown,
   type RevenueVersionRow,
@@ -85,7 +87,7 @@ function VolumeMetric({
   source?: 'zeroX' | 'kyber'
 }) {
   if (period !== undefined && period !== '24h') return <span>-</span>
-  const supportedChains = source === 'kyber' ? [80094, 999, 42161, 59144, 4663] : [4663, 999]
+  const supportedChains = source === 'kyber' ? KYBER_VOLUME_CHAINS : ZERO_X_VOLUME_CHAINS
   if (!supportedChains.includes(chainId) || (version !== undefined && version !== VERSION.V3_OFFICIAL))
     return <span>-</span>
   const share = total > 0 ? `${((volume / total) * 100).toFixed(1)}%` : '0.0%'

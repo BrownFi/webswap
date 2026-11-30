@@ -3,7 +3,7 @@ import { availableChains } from 'connectors'
 import { useMemo } from 'react'
 import { VERSION, V3_OFFICIAL_USE_INDEXER } from 'lib/sdk/constants/addresses'
 import { graphqlFetcher } from 'utils/graphql'
-import { ROBINHOOD_GAUGE_HISTORY, type RobinhoodGaugeHistory } from './robinhoodGauge'
+import { ROBINHOOD_GAUGE_HISTORY, fetchRobinhoodGaugeHistory } from './robinhoodGauge'
 
 const CHAIN_REVENUE_QUERY = `
   query ChainRevenue($gaugePairs: [String!], $gaugeDayStart: Int, $gaugeHourStart: Int) {
@@ -47,7 +47,13 @@ const HEMI_REVENUE_RATE = 0.1
 const ROBINHOOD_CHAIN_ID = 4663
 const ROBINHOOD_GAUGE_REVENUE_SPLIT = 0.07
 const ROBINHOOD_GAUGE_RETAINED_SPLIT = 1 - ROBINHOOD_GAUGE_REVENUE_SPLIT
-const discoveredGaugeHistory = new Map<string, RobinhoodGaugeHistory>()
+
+// Aggregator (0x / Kyber) volume is summed from the indexer's per-swap
+// `transactions` entity, the only place that records which router a swap came
+// through. Robinhood's indexer no longer keeps `transactions` (dropped on
+// purpose), so it is left out here and the Dashboard shows "-" for it.
+export const ZERO_X_VOLUME_CHAINS = [999]
+export const KYBER_VOLUME_CHAINS = [80094, 999, 42161, 59144]
 const knownRobinhoodGaugePairs = Object.keys(ROBINHOOD_GAUGE_HISTORY)
 const earliestKnownGaugeStart = Math.min(...Object.values(ROBINHOOD_GAUGE_HISTORY).map((history) => history.startedAt))
 
@@ -69,22 +75,6 @@ const HEMI_REVENUE_QUERY = `
       tvlUSD
       volumeUSD
       feesUSD
-    }
-  }
-`
-
-const ROBINHOOD_GAUGE_START_QUERY = `
-  query RobinhoodGaugeStart($pair: String!) {
-    transactions(first: 1, orderBy: timestamp, orderDirection: asc, where: { pair: $pair, type: "SWAP", feeSplit: "1" }) {
-      timestamp
-    }
-  }
-`
-
-const ROBINHOOD_GAUGE_PREVIOUS_QUERY = `
-  query RobinhoodGaugePrevious($pair: String!, $timestamp: BigInt!) {
-    transactions(first: 1, orderBy: timestamp, orderDirection: desc, where: { pair: $pair, type: "SWAP", timestamp_lt: $timestamp }) {
-      feeSplit
     }
   }
 `
@@ -381,25 +371,14 @@ async function fetchChainRevenue(chainId: number, version: typeof VERSION.V2 | t
 
   const gaugePairs = pairs.filter((pair) => num(pair?.feeSplit) === 1).map((pair) => String(pair.id).toLowerCase())
   if (gaugePairs.length === 0) return base
-  const unknownGaugePairs = gaugePairs.filter((pair) => !ROBINHOOD_GAUGE_HISTORY[pair] && !discoveredGaugeHistory.has(pair))
-  const gaugeStarts = await Promise.all(gaugePairs.map(async (pair) => {
-    const known = ROBINHOOD_GAUGE_HISTORY[pair] ?? discoveredGaugeHistory.get(pair)
-    if (known) return { pair, timestamp: known.startedAt, previousSplit: known.previousSplit }
-    const data = await graphqlFetcher({ operationName: 'RobinhoodGaugeStart', query: ROBINHOOD_GAUGE_START_QUERY, variables: { chainId, version, pair } })
-    const timestamp = num((data as any)?.transactions?.[0]?.timestamp)
-    const previous = timestamp > 0
-      ? await graphqlFetcher({ operationName: 'RobinhoodGaugePrevious', query: ROBINHOOD_GAUGE_PREVIOUS_QUERY, variables: { chainId, version, pair, timestamp: String(timestamp) } })
-      : null
-    const previousSplit = num((previous as any)?.transactions?.[0]?.feeSplit)
-    if (timestamp > 0) discoveredGaugeHistory.set(pair, {
-      startedAt: timestamp,
-      previousSplit,
-      timeline: [{ timestamp: 0, split: previousSplit }, { timestamp, split: 1 }],
-    })
-    return { pair, timestamp, previousSplit }
-  }))
-  const starts = new Map(gaugeStarts.filter((item) => item.timestamp > 0).map((item) => [item.pair, item.timestamp]))
-  const previousSplits = new Map(gaugeStarts.filter((item) => item.timestamp > 0).map((item) => [item.pair, item.previousSplit]))
+  // Gauge start times come from the indexer's fee-split events (curated entries
+  // win), so a newly switched gauge is picked up without a code change. A gauge
+  // with no known start is simply left uncorrected rather than failing the row.
+  const gaugeHistory = await fetchRobinhoodGaugeHistory()
+  const knownGauges = gaugePairs.filter((pair) => gaugeHistory[pair])
+  const unknownGaugePairs = knownGauges.filter((pair) => !ROBINHOOD_GAUGE_HISTORY[pair])
+  const starts = new Map(knownGauges.map((pair) => [pair, gaugeHistory[pair].startedAt]))
+  const previousSplits = new Map(knownGauges.map((pair) => [pair, gaugeHistory[pair].previousSplit]))
   if (starts.size === 0) return base
   const earliestStart = Math.min(...starts.values())
   let gaugeData = {
@@ -588,7 +567,7 @@ export function useRevenueDashboard(): RevenueDashboardResult {
     })),
   })
 
-  const zeroXChains = [4663, 999]
+  const zeroXChains = ZERO_X_VOLUME_CHAINS
   const zeroXQueries = useQueries({
     queries: zeroXChains.map((chainId) => ({
       queryKey: ['revenueDashboard:0x:v2', chainId],
@@ -603,10 +582,12 @@ export function useRevenueDashboard(): RevenueDashboardResult {
       retry: 1,
     })),
   })
+  const kyberChains = useMemo(
+    () => tasks.filter((task) => task.kind === 'indexer' && KYBER_VOLUME_CHAINS.includes(task.chainId)).map((task) => task.chainId),
+    [tasks],
+  )
   const kyberQueries = useQueries({
-    queries: tasks
-      .filter((task) => task.kind === 'indexer')
-      .map((task) => task.chainId)
+    queries: kyberChains
       .map((chainId) => ({
         queryKey: ['revenueDashboard:kyber:v1', chainId],
         queryFn: () => fetchAggregatorVolume(chainId, KYBER_RECIPIENTS),
@@ -623,11 +604,9 @@ export function useRevenueDashboard(): RevenueDashboardResult {
   )
   const kyberVolumeByChain = useMemo(
     () => new Map(
-      tasks
-        .filter((task) => task.kind === 'indexer')
-        .map((task, index) => [task.chainId, kyberQueries[index]?.data ?? 0]),
+      kyberChains.map((chainId, index) => [chainId, kyberQueries[index]?.data ?? 0]),
     ),
-    [tasks, kyberQueries],
+    [kyberChains, kyberQueries],
   )
 
   const liveVersionRows = useMemo<RevenueVersionRow[]>(() => {
