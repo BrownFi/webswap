@@ -1,7 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 import { availableChains } from 'connectors'
 import { useMemo } from 'react'
-import { VERSION, V3_OFFICIAL_USE_INDEXER } from 'lib/sdk/constants/addresses'
+import { VERSION, V3_USE_INDEXER } from 'lib/sdk/constants/addresses'
 import { graphqlFetcher } from 'utils/graphql'
 import { ROBINHOOD_GAUGE_HISTORY, fetchRobinhoodGaugeHistory } from './robinhoodGauge'
 
@@ -185,7 +185,7 @@ const V2_SNAPSHOTS: Record<
 const ZERO_X_PAGE_SIZE = 1000
 const ZERO_X_MAX_PAGES = 100
 
-type VersionValue = typeof VERSION.V2 | typeof VERSION.V3_OFFICIAL | 'hemi'
+type VersionValue = typeof VERSION.V2 | typeof VERSION.V3 | 'hemi'
 
 type FetchTask = {
   kind: 'indexer' | 'hemi'
@@ -333,7 +333,7 @@ function chainSortWeight(chainId: number) {
   return 0
 }
 
-async function fetchChainRevenue(chainId: number, version: typeof VERSION.V2 | typeof VERSION.V3_OFFICIAL) {
+async function fetchChainRevenue(chainId: number, version: typeof VERSION.V2 | typeof VERSION.V3) {
   const data = await graphqlFetcher({
     operationName: 'ChainRevenue',
     query: CHAIN_REVENUE_QUERY,
@@ -367,7 +367,7 @@ async function fetchChainRevenue(chainId: number, version: typeof VERSION.V2 | t
     totalRevenue30d: sumDays(factoryDays, 'dailyRevenue', 30),
     history: historyFromDays(factoryDays, null),
   }
-  if (chainId !== ROBINHOOD_CHAIN_ID || version !== VERSION.V3_OFFICIAL) return base
+  if (chainId !== ROBINHOOD_CHAIN_ID || version !== VERSION.V3) return base
 
   const gaugePairs = pairs.filter((pair) => num(pair?.feeSplit) === 1).map((pair) => String(pair.id).toLowerCase())
   if (gaugePairs.length === 0) return base
@@ -518,7 +518,7 @@ async function fetchAggregatorVolume(chainId: number, recipients: string[]): Pro
       query: isFirstPage ? ZERO_X_VOLUME_QUERY : ZERO_X_VOLUME_OLDER_QUERY,
       variables: {
         chainId,
-        version: VERSION.V3_OFFICIAL,
+        version: VERSION.V3,
         timestampGte: String(timestampGte),
         ...(timestampLt === undefined ? {} : { timestampLt: String(timestampLt) }),
         recipients,
@@ -539,12 +539,12 @@ async function fetchAggregatorVolume(chainId: number, recipients: string[]): Pro
 export function useRevenueDashboard(): RevenueDashboardResult {
   const tasks = useMemo<FetchTask[]>(() => {
     const v3Tasks = availableChains
-      .filter((chain) => V3_OFFICIAL_USE_INDEXER[chain.id])
+      .filter((chain) => V3_USE_INDEXER[chain.id])
       .map((chain) => ({
         kind: 'indexer' as const,
         chainId: chain.id,
         chainName: chain.name,
-        version: VERSION.V3_OFFICIAL,
+        version: VERSION.V3,
       }))
 
     return [...v3Tasks, { kind: 'hemi' as const, chainId: 43111, chainName: 'Hemi', version: 'hemi' as const }]
@@ -558,7 +558,7 @@ export function useRevenueDashboard(): RevenueDashboardResult {
       queryFn: () =>
         task.kind === 'hemi'
           ? fetchHemiRevenue()
-          : fetchChainRevenue(task.chainId, task.version as typeof VERSION.V2 | typeof VERSION.V3_OFFICIAL),
+          : fetchChainRevenue(task.chainId, task.version as typeof VERSION.V2 | typeof VERSION.V3),
       staleTime: 5 * 60_000,
       gcTime: 30 * 60_000,
       refetchInterval: false as const,
@@ -649,10 +649,10 @@ export function useRevenueDashboard(): RevenueDashboardResult {
         totalRevenue30d: data?.totalRevenue30d ?? 0,
         history: data?.history ?? [],
         zeroXVolume24h:
-          task.version === VERSION.V3_OFFICIAL
+          task.version === VERSION.V3
             ? Math.min(zeroXVolumeByChain.get(task.chainId) ?? 0, (data?.totalVolume24h ?? 0) * 0.999)
             : 0,
-        kyberVolume24h: task.version === VERSION.V3_OFFICIAL ? (kyberVolumeByChain.get(task.chainId) ?? 0) : 0,
+        kyberVolume24h: task.version === VERSION.V3 ? (kyberVolumeByChain.get(task.chainId) ?? 0) : 0,
         isArchived: task.version === VERSION.V2,
       }
     })
@@ -771,7 +771,7 @@ export function useRevenueDashboard(): RevenueDashboardResult {
 
   const breakdown = useMemo<RevenueStatsBreakdown[]>(() => {
     const groups: Array<{ label: string; rows: RevenueVersionRow[] }> = [
-      { label: 'V3', rows: liveVersionRows.filter((row) => row.version === VERSION.V3_OFFICIAL) },
+      { label: 'V3', rows: liveVersionRows.filter((row) => row.version === VERSION.V3) },
       { label: 'V2', rows: archivedV2 },
       { label: 'Hemi', rows: liveVersionRows.filter((row) => row.version === 'hemi') },
     ]

@@ -20,7 +20,7 @@ import { buildPythUpdatesUrl, usesEmptyPythUpdateData, normalizePythUpdateData }
 // because the zap aggregator adapter needs this same address to surface as
 // the approval spender (callers approve the zap contract, not the router).
 export function getV3ZapAddress(chainId: ChainId, version: number): string | undefined {
-  // V3 Official has a dedicated zap contract; fall back to the router for a
+  // V3 has a dedicated zap contract; fall back to the router for a
   // deployment that registers none.
   return zapV3Gen(version)[chainId] || routerV3Gen(version)[chainId]
 }

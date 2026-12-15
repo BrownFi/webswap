@@ -13,7 +13,7 @@ export const graphqlFetcher = async ({
   variables: object
 }) => {
   const { chainId, version, ...restVar } = variables as { chainId: number; version?: number }
-  // No V3 indexer for this chain (V3_OFFICIAL_USE_INDEXER off, e.g. Base until the
+  // No V3 indexer for this chain (V3_USE_INDEXER off, e.g. Base until the
   // BE configures chainId 8453) → the endpoint answers HTTP 500 for every call.
   // Short-circuit here rather than per-hook: pool list and pool detail each fan out
   // a handful of V3 queries (pair, pair-account, transactions, chart buckets), and
@@ -25,14 +25,14 @@ export const graphqlFetcher = async ({
     query = query.replace(/stakeLP/g, '')
   }
   // Indexer routing per (chain, version):
-  // - V3 Official: VITE_API_URL/indexer/v3 (BE multi-chain indexer), unless
+  // - V3: VITE_API_URL/indexer/v3 (BE multi-chain indexer), unless
   //   VITE_INDEXER_V3_URL is set — an optional Bera override pointing at the
   //   Goldsky subgraph for the v3-final factory 0x6Ccf36d3.
   // - V2 always uses VITE_API_URL/indexer.
-  const V3_OFFICIAL_OVERRIDE: Record<number, string | undefined> = {
+  const V3_INDEXER_OVERRIDE: Record<number, string | undefined> = {
     [ChainId.BERA_MAINNET]: import.meta.env.VITE_INDEXER_V3_URL,
   }
-  const override = version === VERSION.V3_OFFICIAL ? V3_OFFICIAL_OVERRIDE[chainId] : undefined
+  const override = version === VERSION.V3 ? V3_INDEXER_OVERRIDE[chainId] : undefined
   const useOverride = !!override && v3UseIndexer(chainId, version)
   const url = useOverride
     ? override

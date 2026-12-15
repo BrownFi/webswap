@@ -9,7 +9,7 @@ import { fetchProtocolStats, type ProtocolStats } from 'services/protocolStatsSe
 import { TYPE } from 'theme'
 import { getTokenSymbol } from 'utils'
 import { shouldReverseDisplay } from 'utils/pair'
-import { VERSION } from 'lib/sdk/constants/addresses'
+import { VERSION, versionToSlug } from 'lib/sdk/constants/addresses'
 import { CurrencyLogo } from 'components/CurrencyLogo'
 import { Circle, ExternalLink } from 'react-feather'
 import { Link } from 'react-router-dom'
@@ -88,7 +88,7 @@ function VolumeMetric({
 }) {
   if (period !== undefined && period !== '24h') return <span>-</span>
   const supportedChains = source === 'kyber' ? KYBER_VOLUME_CHAINS : ZERO_X_VOLUME_CHAINS
-  if (!supportedChains.includes(chainId) || (version !== undefined && version !== VERSION.V3_OFFICIAL))
+  if (!supportedChains.includes(chainId) || (version !== undefined && version !== VERSION.V3))
     return <span>-</span>
   const share = total > 0 ? `${((volume / total) * 100).toFixed(1)}%` : '0.0%'
   return (
@@ -301,7 +301,7 @@ function PairLabel({ pair, chainId }: { pair: DashboardPairMetric; chainId: numb
 }
 
 function poolDetailHref(pair: DashboardPairMetric, chainId: number) {
-  return `/pool/${chainId}/${pair.id}${pair.isHemi ? '' : '?v=v3-official'}`
+  return `/pool/${chainId}/${pair.id}${pair.isHemi ? '' : `?v=${versionToSlug(VERSION.V3)}`}`
 }
 
 function PairTokenLogo({ token, chainId, overlap = false }: { token: Token; chainId: number; overlap?: boolean }) {

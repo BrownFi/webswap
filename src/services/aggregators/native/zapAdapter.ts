@@ -254,7 +254,7 @@ export const nativeZapAggregator: ZapAggregatorAdapter<NativeZapInRoute, NativeZ
     // `routerAddress` is the unified route's APPROVAL SPENDER + tx target —
     // i.e. the contract the zap tx is sent to and that pulls tokens via
     // transferFrom. For the native zap that's the zap contract, NOT the swap
-    // router. They differ on V3 Official, where approving the router left the
+    // router. They differ on V3, where approving the router left the
     // zap contract without an allowance → zapIn reverted on estimateGas.
     const routerAddress = getV3ZapAddress(params.chainId, params.version)
     if (!routerAddress) return null
@@ -358,7 +358,7 @@ export const nativeZapAggregator: ZapAggregatorAdapter<NativeZapInRoute, NativeZ
     // `routerAddress` is the unified route's APPROVAL SPENDER + tx target —
     // i.e. the contract the zap tx is sent to and that pulls tokens via
     // transferFrom. For the native zap that's the zap contract, NOT the swap
-    // router. They differ on V3 Official, where approving the router left the
+    // router. They differ on V3, where approving the router left the
     // zap contract without an allowance → zapIn reverted on estimateGas.
     const routerAddress = getV3ZapAddress(params.chainId, params.version)
     if (!routerAddress) return null

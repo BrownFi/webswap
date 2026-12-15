@@ -123,7 +123,7 @@ export default function PoolDetail() {
   const [searchParams] = useSearchParams()
   const { version: reduxVersion } = useVersion({ chainId })
   // Version precedence: explicit `?v=` slug from URL > Redux toggle. Pool list
-  // and Portfolio links include the version (e.g. ?v=v3-official) so a V2 pool
+  // and Portfolio links include the version (e.g. ?v=v3) so a V2 pool
   // always queries /indexer and a V3 pool always queries /indexer/v3,
   // regardless of the header toggle. No `?v=` falls back to the toggle.
   const urlVersion = slugToVersion(searchParams.get('v'))

@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { switchVersion, versionSelector } from 'state/versionSlice'
 import { useLocation } from 'react-router-dom'
 import { isMainnet, isV3Enabled } from 'connectors'
-import { ROUTER_ADDRESS, ROUTER_ADDRESS_V1, isV3Like, routerV3Gen, hasV3Official, VERSION, slugToVersion } from 'lib/sdk/constants/addresses'
+import { ROUTER_ADDRESS, ROUTER_ADDRESS_V1, isV3Like, routerV3Gen, hasV3, VERSION, slugToVersion } from 'lib/sdk/constants/addresses'
 
 export function useVersion({ chainId, pair }: { chainId: number | undefined | null; pair?: Pair | undefined | null }) {
   const location = useLocation()
@@ -27,10 +27,10 @@ export function useVersion({ chainId, pair }: { chainId: number | undefined | nu
     // Effective selection: an explicit URL `?v=` slug wins over the stored toggle.
     const selected = urlVersion ?? stableVersion
     // Robinhood (and any future V3-only chain) has NO V2 deployment — it lives only
-    // in the V3-Official maps, not ROUTER_ADDRESS. Force V3-Official and LOCK the
+    // in the V3 maps, not ROUTER_ADDRESS. Force V3 and LOCK the
     // toggle so a stale/default V2 selection can't resolve to a non-existent V2 here.
-    if (hasV3Official(chainId ?? undefined) && !ROUTER_ADDRESS[chainId as number]) {
-      return [VERSION.V3_OFFICIAL, true]
+    if (hasV3(chainId ?? undefined) && !ROUTER_ADDRESS[chainId as number]) {
+      return [VERSION.V3, true]
     }
     // V3 not available when API doesn't support /indexer/v3 (prod API today).
     // Mainnet keeps its per-chain lock list because the V1 chains (Viction,
@@ -39,12 +39,12 @@ export function useVersion({ chainId, pair }: { chainId: number | undefined | nu
       if ([ChainId.VICTION_MAINNET, ChainId.U2U_MAINNET].includes(chainId as number)) {
         return [1, true]
       }
-      // Chains with V3 Official deployed honor the V2 / V3-Official toggle on
+      // Chains with V3 deployed honor the V2 / V3 toggle on
       // production; any other stored selection falls back to V2. (This is what
-      // makes the V3-Official release selectable — previously every mainnet
+      // makes the V3 release selectable — previously every mainnet
       // chain was locked to V2.)
-      if (hasV3Official(chainId ?? undefined)) {
-        return [selected === VERSION.V3_OFFICIAL ? VERSION.V3_OFFICIAL : 2, false]
+      if (hasV3(chainId ?? undefined)) {
+        return [selected === VERSION.V3 ? VERSION.V3 : 2, false]
       }
       // Remaining mainnet chains are V2-only (no V3 deployment).
       if (
@@ -67,7 +67,7 @@ export function useVersion({ chainId, pair }: { chainId: number | undefined | nu
     const selectedVersion = selected
     if (selectedVersion === 1 && !ROUTER_ADDRESS_V1[chainId as number]) return [2, false]
     if (isV3Like(selectedVersion) && !routerV3Gen(selectedVersion)[chainId as number]) return [2, false]
-    // A stored selection that is not a live version (e.g. the retired version 3)
+    // A stored or URL selection that is not a live version (an unknown number)
     // has no toggle entry, so fall back to V2.
     if (selectedVersion !== 1 && selectedVersion !== VERSION.V2 && !isV3Like(selectedVersion)) return [2, false]
     return [selectedVersion, false]
@@ -122,7 +122,7 @@ export function useVersion({ chainId, pair }: { chainId: number | undefined | nu
     // V2 indexer chains are listed explicitly because not every V2 deployment
     // also has an indexer. V3 follows a simpler rule: any chain with a V3
     // router has a V3 indexer (router + indexer ship together), so we derive
-    // from the address map directly. Adding a chain to ROUTER_ADDRESS_V3_OFFICIAL
+    // from the address map directly. Adding a chain to ROUTER_ADDRESS_V3
     // unlocks both contract calls and indexer queries.
     const v2Chains = [
       ChainId.BERA_MAINNET,

@@ -22,7 +22,7 @@ describe('graphqlFetcher V3 indexer gating', () => {
     const result = await graphqlFetcher({
       operationName: 'Pair',
       query: QUERY,
-      variables: { chainId: ChainId.BASE_MAINNET, version: VERSION.V3_OFFICIAL, id: '0x0' },
+      variables: { chainId: ChainId.BASE_MAINNET, version: VERSION.V3, id: '0x0' },
     })
 
     expect(result).toBeNull()
@@ -39,7 +39,7 @@ describe('graphqlFetcher V3 indexer gating', () => {
     const result = await graphqlFetcher({
       operationName: 'Pair',
       query: QUERY,
-      variables: { chainId: ChainId.BERA_MAINNET, version: VERSION.V3_OFFICIAL, id: '0xabc' },
+      variables: { chainId: ChainId.BERA_MAINNET, version: VERSION.V3, id: '0xabc' },
     })
 
     expect(fetchSpy).toHaveBeenCalledTimes(1)

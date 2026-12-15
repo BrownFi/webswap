@@ -1,13 +1,13 @@
-import { ROUTER_ADDRESS_V3_OFFICIAL } from 'lib/sdk/constants/addresses'
+import { ROUTER_ADDRESS_V3 } from 'lib/sdk/constants/addresses'
 
-// The CL tag is shown on every chain with a live V3 (Official) deployment — the
+// The CL tag is shown on every chain with a live V3 deployment — the
 // same chains the pool list serves (Bera, HyperEVM, Base, Linea, Arbitrum,
-// Robinhood on beta). Derived from ROUTER_ADDRESS_V3_OFFICIAL so a chain added
+// Robinhood on beta). Derived from ROUTER_ADDRESS_V3 so a chain added
 // there automatically gets CL. CL auto-computes from on-chain kappa (kB/kQ) on
 // every chain, indexer or on-chain reads. `clEnabled(chainId)` is the single
 // gate the UI checks. (The MaxCap tag stays gated separately in config/tvlGate.)
 export function clEnabled(chainId?: number): boolean {
-  return chainId !== undefined && !!ROUTER_ADDRESS_V3_OFFICIAL[chainId]
+  return chainId !== undefined && !!ROUTER_ADDRESS_V3[chainId]
 }
 
 // Concentration Level (CE vs V2) for a BrownFi pool.

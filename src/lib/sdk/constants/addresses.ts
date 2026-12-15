@@ -53,44 +53,41 @@ export const ROUTER_ADDRESS_WITH_PRICE: Record<number, string> = {
 // chain until the V3 indexer is live at bf-v2-api-beta.brownfi.io/indexer/v3
 // for it — otherwise the FE will throw HTTP 500 on every V3 pool query.
 //
-// V3 Official (v3-final) is the only V3 deployment: zap entrypoints live on a
-// separate BrownFiV3Zap contract (see ZAP_ADDRESS_V3_OFFICIAL below); the
-// router only handles swap + add/remove liquidity. Behavior checks use
-// `isV3Like(version)`; address/indexer resolution keys on the exact version.
+// V3 (the v3-final deployment) keeps its zap entrypoints on a separate
+// BrownFiV3Zap contract (see ZAP_ADDRESS_V3 below); the router only handles
+// swap + add/remove liquidity. Behavior checks use `isV3Like(version)`;
+// address/indexer resolution keys on the exact version.
 
-/** Named protocol versions. V3_OFFICIAL (4) is the v3-final deployment shown
- *  to users as "V3". Use these instead of bare magic numbers when resolving
- *  addresses/labels. */
-export const VERSION = { V2: 2, V3_OFFICIAL: 4 } as const
+/** Named protocol versions. The internal number matches the name users see
+ *  (V2 = 2, V3 = 3). Always use these instead of bare numbers: until the
+ *  renumbering V3 was stored as 4, so a literal is easy to get wrong.
+ *  Persisted selections from before the renumbering are migrated in
+ *  state/versionSlice (migrateVersionState). */
+export const VERSION = { V2: 2, V3: 3 } as const
 
 /** True for a V3-generation version. Use this for BEHAVIOR checks instead of
  *  comparing against the bare number. */
-export const isV3Like = (version: number | undefined | null): boolean => version === VERSION.V3_OFFICIAL
+export const isV3Like = (version: number | undefined | null): boolean => version === VERSION.V3
 
-/** User-facing label for a protocol version. Internal version 4 (the OFFICIAL
- *  V3 deployment) shows as just "V3" — never "V4", and the "Official" suffix is
- *  dropped per design. The URL slug stays `v3-official` (see versionToSlug). */
-export const versionLabel = (version: number | undefined | null): string =>
-  version === VERSION.V3_OFFICIAL ? 'V3' : `V${version ?? 2}`
+/** User-facing label for a protocol version ("V2", "V3"). */
+export const versionLabel = (version: number | undefined | null): string => `V${version ?? VERSION.V2}`
 
-/** URL slug for a version — keeps the raw internal number out of the address
- *  bar (users see `v3-official`, never `v=4`). */
+/** URL slug for a version (`?v=v2`, `?v=v3`). */
 export const versionToSlug = (version: number | undefined | null): string =>
-  version === VERSION.V3_OFFICIAL ? 'v3-official' : 'v2'
+  version === VERSION.V3 ? 'v3' : 'v2'
 
-/** Parse the `?v=` param back to a numeric version. Accepts the slug form;
- *  also tolerates a raw number (e.g. an already-open `v=4` tab) so nothing
- *  breaks mid-session. Returns undefined for anything else → caller falls
- *  back to the toggle. */
+/** Parse the `?v=` param back to a numeric version. `v3-official` and the raw
+ *  number `4` are what V3 was called before the renumbering — both stay as
+ *  aliases so old links keep opening V3. Returns undefined for anything else →
+ *  caller falls back to the toggle. */
 export const slugToVersion = (slug: string | null | undefined): number | undefined => {
-  if (slug === 'v3-official') return VERSION.V3_OFFICIAL
-  if (slug === 'v2') return VERSION.V2
-  const n = Number(slug)
-  return n === VERSION.V2 || n === VERSION.V3_OFFICIAL ? n : undefined
+  if (slug === 'v3' || slug === 'v3-official' || slug === '3' || slug === '4') return VERSION.V3
+  if (slug === 'v2' || slug === '2') return VERSION.V2
+  return undefined
 }
 
-// version 4 — OFFICIAL (v3-final; Bera + HyperEVM + Base; separate zap)
-export const ROUTER_ADDRESS_V3_OFFICIAL: Record<number, string> = {
+// V3 — v3-final deployment (separate zap contract)
+export const ROUTER_ADDRESS_V3: Record<number, string> = {
   [ChainId.BERA_MAINNET]: '0x7092d946ac8782F5479101BBfd24c6027A9C501A',
   [ChainId.HYPER_EVM]: '0x98F6369ecf2A2f7A519773AC40C561701a89828b',
   [ChainId.BASE_MAINNET]: '0x38c91c64169c7B5eBe02DcE39060B6180065C38d',
@@ -107,7 +104,7 @@ export const ROUTER_ADDRESS_V3_OFFICIAL: Record<number, string> = {
   // FE keeps sending an empty '0x' updateData — see usesEmptyPythUpdateData.
   [ChainId.HEMI_MAINNET]: '0x454d337F8afb2dF8168547ab85d937D2445Df47a',
 }
-export const FACTORY_ADDRESS_V3_OFFICIAL: Record<number, string> = {
+export const FACTORY_ADDRESS_V3: Record<number, string> = {
   [ChainId.BERA_MAINNET]: '0x6Ccf36d3EaE84b2eB608704070B90f4419BBcD28',
   [ChainId.HYPER_EVM]: '0x6A4Bd89709b67eC846F02cF9E95A0dd2Fb515720',
   [ChainId.BASE_MAINNET]: '0x5c4B5b07AE5EaeC428C23DbC96564Bb5A3BE7aaa',
@@ -116,7 +113,7 @@ export const FACTORY_ADDRESS_V3_OFFICIAL: Record<number, string> = {
   [ChainId.ROBINHOOD_MAINNET]: '0x831880Bd3b331249DF63bacC6e21495e5e8f1eAA',
   [ChainId.HEMI_MAINNET]: '0x0df2D3B2219aacfD87Dd7051ea9CB6382CA38B30',
 }
-export const ZAP_ADDRESS_V3_OFFICIAL: Record<number, string> = {
+export const ZAP_ADDRESS_V3: Record<number, string> = {
   [ChainId.BERA_MAINNET]: '0x26645261161FA5A9736a30a51A8110a2C5082402',
   [ChainId.HYPER_EVM]: '0xF211a742898FC57244769163ff6a47025048c4Dc',
   [ChainId.BASE_MAINNET]: '0xb77197484d77340040cC9969bd475E4a082D3f4C',
@@ -125,7 +122,7 @@ export const ZAP_ADDRESS_V3_OFFICIAL: Record<number, string> = {
   [ChainId.ROBINHOOD_MAINNET]: '0x6AFAf53dC5c65edD683Ed2f5522E725455Ac370D',
   [ChainId.HEMI_MAINNET]: '0x13D96941348dd92eFe850064577fCDB60024D13f',
 }
-export const V3_OFFICIAL_USE_INDEXER: Record<number, boolean> = {
+export const V3_USE_INDEXER: Record<number, boolean> = {
   [ChainId.BERA_MAINNET]: true,
   [ChainId.HYPER_EVM]: true,
   // Base V3 deployed 2026-06-22 — on-chain reads (useV3PoolsOnChain) until the
@@ -155,22 +152,22 @@ export const V3_OFFICIAL_USE_INDEXER: Record<number, boolean> = {
  *  A version with no V3-generation deployment resolves to an empty map. */
 const NO_ADDRESSES: Record<number, string> = {}
 export const routerV3Gen = (version: number): Record<number, string> =>
-  version === VERSION.V3_OFFICIAL ? ROUTER_ADDRESS_V3_OFFICIAL : NO_ADDRESSES
+  version === VERSION.V3 ? ROUTER_ADDRESS_V3 : NO_ADDRESSES
 export const factoryV3Gen = (version: number): Record<number, string> =>
-  version === VERSION.V3_OFFICIAL ? FACTORY_ADDRESS_V3_OFFICIAL : NO_ADDRESSES
+  version === VERSION.V3 ? FACTORY_ADDRESS_V3 : NO_ADDRESSES
 export const zapV3Gen = (version: number): Record<number, string> =>
-  version === VERSION.V3_OFFICIAL ? ZAP_ADDRESS_V3_OFFICIAL : NO_ADDRESSES
+  version === VERSION.V3 ? ZAP_ADDRESS_V3 : NO_ADDRESSES
 
 /** Indexer-source reader. Defaults false. Keyed on the exact V3-gen version.
  *  Not a React hook (pure map lookup) despite historically being named use*. */
 export const v3UseIndexer = (chainId: number | undefined, version?: number): boolean => {
-  if (chainId == null || version !== VERSION.V3_OFFICIAL) return false
-  return V3_OFFICIAL_USE_INDEXER[chainId] ?? false
+  if (chainId == null || version !== VERSION.V3) return false
+  return V3_USE_INDEXER[chainId] ?? false
 }
 
-// Availability check for the version toggle.
-export const hasV3Official = (chainId: number | undefined): boolean =>
-  chainId != null && !!ROUTER_ADDRESS_V3_OFFICIAL[chainId]
+// Availability check for the version toggle: is V3 deployed on this chain?
+export const hasV3 = (chainId: number | undefined): boolean =>
+  chainId != null && !!ROUTER_ADDRESS_V3[chainId]
 
 export const FACTORY_ADDRESS: Record<number, string> = {
   [ChainId.MAINNET]: '0xD705B4e18055D8Fa1d099d0533163a9e8fA09E4A',

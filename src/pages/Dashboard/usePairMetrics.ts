@@ -114,7 +114,7 @@ async function fetchV3PairMetrics(chainId: number): Promise<RawPair[]> {
   const data = (await graphqlFetcher({
     operationName: 'DashboardPairMetrics',
     query: V3_PAIR_METRICS_QUERY,
-    variables: { chainId, version: VERSION.V3_OFFICIAL, gaugePairs, gaugeHourStart },
+    variables: { chainId, version: VERSION.V3, gaugePairs, gaugeHourStart },
   })) as { pairs?: RawPair[]; pairDayDatas?: Array<{ pair: { id: string }; dayStartUnix: string | number; tvl: string | number; totalVolume: string | number; totalFee: string | number }>; gaugePairHourDatas?: Array<{ pair: { id: string }; hourStartUnix: string | number; totalFee: string | number }> } | null
   const daysByPair = new Map<string, RawDay[]>()
   for (const day of data?.pairDayDatas ?? []) {
@@ -238,7 +238,7 @@ function normalizePair(pair: RawPair, period: DashboardPeriod): DashboardPairMet
 }
 
 export function useDashboardPairMetrics(row: RevenueChainRow, period: DashboardPeriod, expanded: boolean) {
-  const hasV3 = row.versions.some((version) => version.version === VERSION.V3_OFFICIAL)
+  const hasV3 = row.versions.some((version) => version.version === VERSION.V3)
   const hasHemi = row.versions.some((version) => version.version === 'hemi')
   const v3Query = useQuery({
     queryKey: ['dashboardPairMetrics', 'v3', row.chainId],

@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Modal } from 'components/Modal'
 import { useActiveWeb3React } from 'hooks'
 import { useV3PoolsOnChain } from 'hooks/useV3PoolsOnChain'
-import { FACTORY_ADDRESS_V3_OFFICIAL, VERSION, v3UseIndexer } from 'lib/sdk/constants/addresses'
+import { FACTORY_ADDRESS_V3, VERSION, v3UseIndexer } from 'lib/sdk/constants/addresses'
 import { ChainId } from 'lib/sdk/constants/chainId'
 import { checksumAddress, type Address } from 'viem'
 import { ArrowRight, ExternalLink, Search, Settings as SettingsIcon, Sliders, X } from 'react-feather'
@@ -539,11 +539,11 @@ function GlobalSettingsModal({
 
 export default function SettingsPage() {
   const { chainId = ChainId.ROBINHOOD_MAINNET } = useActiveWeb3React()
-  const factory = FACTORY_ADDRESS_V3_OFFICIAL[chainId]
-  const useIndexer = v3UseIndexer(chainId, VERSION.V3_OFFICIAL)
+  const factory = FACTORY_ADDRESS_V3[chainId]
+  const useIndexer = v3UseIndexer(chainId, VERSION.V3)
   const { data: onChainPools = [], isLoading: isLoadingOnChain, error: onChainError, refetch: refetchPools } = useV3PoolsOnChain(
     chainId,
-    VERSION.V3_OFFICIAL,
+    VERSION.V3,
     !!factory && !useIndexer,
   )
   const { data: metricData, isLoading: isLoadingIndexer, error: indexerError, refetch: refetchMetrics } = useQuery<{
@@ -554,7 +554,7 @@ export default function SettingsPage() {
       graphqlFetcher({
         operationName: 'SettingsPairMetrics',
         query: SETTINGS_PAIR_METRICS,
-        variables: { chainId, version: VERSION.V3_OFFICIAL },
+        variables: { chainId, version: VERSION.V3 },
       }),
     enabled: !!factory && useIndexer,
     staleTime: 60_000,

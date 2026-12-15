@@ -1,5 +1,5 @@
 import { configureStore, getDefaultMiddleware } from '@reduxjs/toolkit'
-import { save, load } from 'redux-localstorage-simple'
+import { save } from 'redux-localstorage-simple'
 
 import application from './application/reducer'
 import { updateVersion } from './global/actions'
@@ -12,6 +12,7 @@ import burn from './burn/reducer'
 import multicall from './multicall/reducer'
 import { chainSlice } from './chainSlice'
 import { versionSlice } from './versionSlice'
+import { loadPersistedState } from './persistedState'
 
 const PERSISTED_KEYS: string[] = ['user', 'transactions', 'lists', chainSlice.name, versionSlice.name]
 
@@ -29,7 +30,7 @@ const store = configureStore({
     [versionSlice.name]: versionSlice.reducer,
   },
   middleware: [...getDefaultMiddleware({ thunk: false }), save({ states: PERSISTED_KEYS })],
-  preloadedState: load({ states: PERSISTED_KEYS }),
+  preloadedState: loadPersistedState(PERSISTED_KEYS),
 })
 
 store.dispatch(updateVersion())

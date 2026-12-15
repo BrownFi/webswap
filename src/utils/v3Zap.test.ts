@@ -3,14 +3,14 @@ import {
   getRouterAddress,
   getFactoryAddress,
   ROUTER_ADDRESS,
-  ROUTER_ADDRESS_V3_OFFICIAL,
-  FACTORY_ADDRESS_V3_OFFICIAL,
-  ZAP_ADDRESS_V3_OFFICIAL,
+  ROUTER_ADDRESS_V3,
+  FACTORY_ADDRESS_V3,
+  ZAP_ADDRESS_V3,
   VERSION,
 } from '@brownfi/sdk'
 import { getV3ZapAddress, isV3ZapSupported } from './v3Zap'
 
-const V3 = VERSION.V3_OFFICIAL
+const V3 = VERSION.V3
 
 describe('V3 Zap: isV3ZapSupported', () => {
   it('returns false when version is not V3', () => {
@@ -35,7 +35,7 @@ describe('V3 Zap: isV3ZapSupported', () => {
 
 describe('V3 Zap: getV3ZapAddress', () => {
   it('resolves the dedicated zap contract for V3', () => {
-    expect(getV3ZapAddress(ChainId.BERA_MAINNET, V3)).toBe(ZAP_ADDRESS_V3_OFFICIAL[ChainId.BERA_MAINNET])
+    expect(getV3ZapAddress(ChainId.BERA_MAINNET, V3)).toBe(ZAP_ADDRESS_V3[ChainId.BERA_MAINNET])
     expect(getV3ZapAddress(ChainId.BERA_MAINNET, V3)).toBe('0x26645261161FA5A9736a30a51A8110a2C5082402')
   })
 
@@ -58,7 +58,7 @@ describe('V3 Zap: getRouterAddress version branching', () => {
 
   it('V3 returns the V3 router for Berachain', () => {
     const v3Addr = getRouterAddress(ChainId.BERA_MAINNET, V3)
-    expect(v3Addr).toBe(ROUTER_ADDRESS_V3_OFFICIAL[ChainId.BERA_MAINNET])
+    expect(v3Addr).toBe(ROUTER_ADDRESS_V3[ChainId.BERA_MAINNET])
     expect(v3Addr).toBe('0x7092d946ac8782F5479101BBfd24c6027A9C501A')
   })
 
@@ -78,7 +78,7 @@ describe('V3 Zap: getFactoryAddress version branching', () => {
 
   it('V3 returns the V3 factory for Berachain', () => {
     const addr = getFactoryAddress(ChainId.BERA_MAINNET, V3)
-    expect(addr).toBe(FACTORY_ADDRESS_V3_OFFICIAL[ChainId.BERA_MAINNET])
+    expect(addr).toBe(FACTORY_ADDRESS_V3[ChainId.BERA_MAINNET])
     expect(addr).toBe('0x6Ccf36d3EaE84b2eB608704070B90f4419BBcD28')
   })
 })

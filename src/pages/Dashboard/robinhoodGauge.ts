@@ -71,7 +71,7 @@ export async function fetchRobinhoodGaugeHistory(): Promise<Record<string, Robin
   const events: FeeSplitEvent[] = await graphqlFetcher({
     operationName: 'RobinhoodFeeSplitEvents',
     query: FEE_SPLIT_EVENTS_QUERY,
-    variables: { chainId: 4663, version: VERSION.V3_OFFICIAL },
+    variables: { chainId: 4663, version: VERSION.V3 },
   })
     .then((data) => ((data as any)?.updatedEvents ?? []) as FeeSplitEvent[])
     .catch(() => [])

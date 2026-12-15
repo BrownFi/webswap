@@ -170,7 +170,7 @@ function SwapForm() {
   const { independentField, typedValue, recipient } = useSwapState()
   const {
     v2Trade,
-    v3OfficialTrade,
+    v3Trade,
     nativeStatuses,
     v2MaxOutputHint,
     currencyBalances,
@@ -299,7 +299,7 @@ function SwapForm() {
     refreshIntervalMs: bestRefreshIntervalMs,
   } = useBestSwapRoute({
     v2Trade: showWrap ? undefined : v2Trade,
-    v3OfficialTrade: showWrap ? undefined : v3OfficialTrade,
+    v3Trade: showWrap ? undefined : v3Trade,
     v2Unavailable: v2AmountOutExceedsReserve,
     nativeStatuses: showWrap ? undefined : nativeStatuses,
     v2MaxOutputHint,
@@ -504,11 +504,11 @@ function SwapForm() {
   // Clear pendingQuote (reveal the route picker) only when ALL source loading
   // flags are quiet, AFTER a grace wait. The grace exists so a SLOW native
   // route still arrives before we reveal the comparison — otherwise the fast
-  // routes (V3 Official + Kyber) show first and the V2 row pops in late,
+  // routes (V3 + Kyber) show first and the V2 row pops in late,
   // reading as "V2 is missing".
   //
   // The waits are intentionally generous: V2's reserve read is starved on the
-  // V3-Official cold-start and can land a couple seconds after the others, so
+  // V3 cold-start and can land a couple seconds after the others, so
   // a short grace would reveal the picker before V2 is in. If a slower route
   // re-raises a loading flag during the wait, the effect re-runs and the timer
   // is cancelled (line above), so we keep waiting until it truly settles.

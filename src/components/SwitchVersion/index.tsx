@@ -1,7 +1,7 @@
 import { useActiveWeb3React } from 'hooks'
 import { useVersion } from 'hooks/useVersion'
 import { isV3Enabled } from 'connectors'
-import { VERSION, hasV3Official } from 'lib/sdk/constants/addresses'
+import { VERSION, hasV3 } from 'lib/sdk/constants/addresses'
 
 type Props = {
   isMobile?: boolean
@@ -17,11 +17,10 @@ const SwitchVersion = ({ isMobile }: Props) => {
   // selected while the pool list correctly showed the fallback (V2).
   const { version, isDisabled, switchVersion } = useVersion({ chainId })
 
-  // Build from the deployment tables: V2, plus V3 where it is deployed. The
-  // official deployment shows as just "V3" ("Official" suffix dropped per design).
+  // Build from the deployment tables: V2, plus V3 where it is deployed.
   const options: Option[] = [
     { label: 'V2', version: VERSION.V2 },
-    ...(hasV3Official(chainId) ? [{ label: 'V3', version: VERSION.V3_OFFICIAL }] : []),
+    ...(hasV3(chainId) ? [{ label: 'V3', version: VERSION.V3 }] : []),
   ]
 
   const handleSelect = (v: number) => {

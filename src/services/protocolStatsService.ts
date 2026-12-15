@@ -57,7 +57,7 @@ export interface ProtocolStats {
 const ROBINHOOD_CHAIN_ID = 4663
 
 // Chains served by the V3 indexer. Deliberately NOT derived from
-// ROUTER_ADDRESS_V3_OFFICIAL — this is the list of chains the indexer actually
+// ROUTER_ADDRESS_V3 — this is the list of chains the indexer actually
 // answers for, which can change independently from frontend deployments.
 const V3_INDEXER_CHAINS: number[] = [
   ChainId.BERA_MAINNET,
@@ -140,7 +140,7 @@ async function fetchChainStats(chainId: number): Promise<ChainStats> {
   const data = await graphqlFetcher({
     operationName: 'ChainStats',
     query: CHAIN_STATS_QUERY,
-    variables: { chainId, version: VERSION.V3_OFFICIAL },
+    variables: { chainId, version: VERSION.V3 },
   })
   const factory = (data as any)?.factories?.[0]
   const pairs: any[] = (data as any)?.pairs ?? []

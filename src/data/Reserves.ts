@@ -44,10 +44,10 @@ type ReserveSlot = { result?: { reserve0: bigint; reserve1: bigint }; loading: b
 //
 // Why not the shared legacy Redux multicall here: that multicall batches calls
 // across the WHOLE app (great for the pool list's many rows), but its single
-// per-block `aggregate` fetch gets starved on the V3-Official swap cold-start
+// per-block `aggregate` fetch gets starved on the V3 swap cold-start
 // when the parallel viem quote/getPair calls saturate the RPC — so V2's
 // reserves arrived seconds late and the V2 route looked missing. The swap page
-// only has a handful of candidate pairs (V2 + V3 official), so a
+// only has a handful of candidate pairs (V2 + V3), so a
 // dedicated batched read here costs ~1 extra multicall but resolves on time and
 // independent of that contention. Pool/mint/burn keep the shared multicall.
 function useReservesMulticall(pairAddresses: (string | undefined)[], chainId: number): ReserveSlot[] {
@@ -224,7 +224,7 @@ export function usePairs(
   /**
    * When true, reserves are read via a dedicated viem Multicall3 batch
    * instead of the shared legacy Redux multicall. Used by the swap routing
-   * path so V2's reserves resolve on time even when the V3-Official cold-start
+   * path so V2's reserves resolve on time even when the V3 cold-start
    * saturates the RPC (see useReservesMulticall). Other surfaces (pool list,
    * mint, burn) leave this off to keep the legacy multicall's cross-component
    * batching, which is more RPC-efficient for many simultaneous pairs.

@@ -12,8 +12,8 @@
  * UI badge can show the chain icon.
  *
  * V2 chains = the app's supported set (availableChains) so the list can't
- * drift out of sync. V3 (Official) = the chains where the V3
- * indexer is live (V3_OFFICIAL_USE_INDEXER). Per-chain failures are tolerated.
+ * drift out of sync. V3 = the chains where the V3
+ * indexer is live (V3_USE_INDEXER). Per-chain failures are tolerated.
  *
  * Sui is excluded — different account model, different indexer (when
  * it ships), and zero positions exist there today. Added separately
@@ -29,7 +29,7 @@ import { useMemo } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useActiveWeb3React } from 'hooks'
 import { ChainId } from '@brownfi/sdk'
-import { ROUTER_ADDRESS, V3_OFFICIAL_USE_INDEXER, VERSION } from 'lib/sdk/constants/addresses'
+import { ROUTER_ADDRESS, V3_USE_INDEXER, VERSION } from 'lib/sdk/constants/addresses'
 import { availableChains, isBetaApi, isV3Enabled } from 'connectors'
 import { graphqlFetcher } from 'utils/graphql'
 import { useHermesPricesByFeed } from 'hooks/useHermesPricesByFeed'
@@ -113,11 +113,11 @@ const V2_INDEXER_CHAINS: ChainId[] = (isBetaApi
   // beta list: do not fire dead indexer routes on every Portfolio visit.
   .filter((chainId) => !!ROUTER_ADDRESS[chainId])
 
-// V3 (Official) indexer chains — where V3_OFFICIAL_USE_INDEXER is on (the BE /
+// V3 indexer chains — where V3_USE_INDEXER is on (the BE /
 // Goldsky V3 indexer is live). Currently Bera + HyperEVM + Arbitrum.
-const V3_INDEXER_CHAINS: ChainId[] = (Object.keys(V3_OFFICIAL_USE_INDEXER) as unknown as ChainId[])
+const V3_INDEXER_CHAINS: ChainId[] = (Object.keys(V3_USE_INDEXER) as unknown as ChainId[])
   .map((k) => Number(k) as ChainId)
-  .filter((id) => V3_OFFICIAL_USE_INDEXER[id] && isV3Enabled && availableChains.some((chain) => chain.id === id))
+  .filter((id) => V3_USE_INDEXER[id] && isV3Enabled && availableChains.some((chain) => chain.id === id))
 
 export interface PortfolioPair {
   id: string
@@ -132,10 +132,13 @@ export interface PortfolioPair {
   token1: { id: string; symbol: string; name: string; decimals: number; price: string | number; priceFeedId?: string | null }
 }
 
+/** Protocol versions the portfolio reads from an indexer. */
+type IndexerVersion = typeof VERSION.V2 | typeof VERSION.V3
+
 export interface PortfolioPosition {
   id: string
   /** Source indexer version. UI shows "V2" / "V3" badge from this. */
-  version: 2 | 4 | 'hemi'
+  version: IndexerVersion | 'hemi'
   /** EVM chainId this position lives on. UI shows chain icon from this. */
   chainId: ChainId
   lp: number
@@ -184,7 +187,7 @@ function asNumber(v: string | number | null | undefined): number {
   return Number.isFinite(n) ? n : 0
 }
 
-function rowToPosition(raw: any, version: 2 | 4, chainId: ChainId): PortfolioPosition {
+function rowToPosition(raw: any, version: IndexerVersion, chainId: ChainId): PortfolioPosition {
   return {
     id: `${chainId}-${raw.id}`,
     version,
@@ -247,7 +250,7 @@ function repricePosition(p: PortfolioPosition, priceByFeed: Record<string, numbe
 
 interface FetchTask {
   chainId: ChainId
-  version: 2 | 4
+  version: IndexerVersion
 }
 
 type HemiPosition = {
@@ -331,7 +334,7 @@ export function usePortfolio(): PortfolioResult {
   const tasks: FetchTask[] = useMemo(
     () => [
       ...V2_INDEXER_CHAINS.map((chainId) => ({ chainId, version: VERSION.V2 })),
-      ...V3_INDEXER_CHAINS.map((chainId) => ({ chainId, version: VERSION.V3_OFFICIAL })),
+      ...V3_INDEXER_CHAINS.map((chainId) => ({ chainId, version: VERSION.V3 })),
     ],
     [],
   )

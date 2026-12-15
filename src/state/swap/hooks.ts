@@ -16,7 +16,7 @@ import { Field, replaceSwapState, selectCurrency, setRecipient, switchCurrencies
 import { SwapState } from './reducer'
 import { useUserSlippageTolerance } from 'state/user/hooks'
 import { computeSlippageAdjustedAmounts } from 'utils/prices'
-import { ROUTER_ADDRESS_V3_OFFICIAL, VERSION } from 'lib/sdk/constants/addresses'
+import { ROUTER_ADDRESS_V3, VERSION } from 'lib/sdk/constants/addresses'
 
 export function useSwapState(): AppState['swap'] {
   return useSelector<AppState, AppState['swap']>((state) => state.swap)
@@ -110,14 +110,14 @@ export function useDerivedSwapInfo(): {
   currencyBalances: { [field in Field]?: CurrencyAmount }
   parsedAmount: CurrencyAmount | undefined
   v2Trade: Trade | undefined
-  /** V3 Official (v3-final) trade — quoted in parallel with V2 so the smart
+  /** V3 (v3-final) trade — quoted in parallel with V2 so the smart
    *  router can compare them. */
-  v3OfficialTrade: Trade | undefined
+  v3Trade: Trade | undefined
   /** Per-source applicability + failure reason for the route comparison, so
    *  the picker can list every BrownFi version deployed on the chain (even
    *  ones with no route) and explain why. */
   nativeStatuses: Array<{
-    source: 'brownfi-v2' | 'brownfi-v3-official'
+    source: 'brownfi-v2' | 'brownfi-v3'
     sourceName: string
     supported: boolean
     reason?: string
@@ -176,12 +176,12 @@ export function useDerivedSwapInfo(): {
   // call order stays stable (we still call useTradeExactIn/Out for V3) —
   // we just feed `undefined` for the amount so the underlying pipeline
   // short-circuits and skips the multicall.
-  // Quote V2 + V3 Official in parallel so useBestSwapRoute can compare them
+  // Quote V2 + V3 in parallel so useBestSwapRoute can compare them
   // (+ aggregators) and pick best.
   // Each pipeline is gated by whether that deployment's router exists on the
   // chain; hook call order stays stable (we always call the hooks, feeding
   // `undefined` amount to skip the multicall when inert).
-  const chainSupportsV3Official = !!chainId && !!ROUTER_ADDRESS_V3_OFFICIAL[chainId]
+  const chainSupportsV3 = !!chainId && !!ROUTER_ADDRESS_V3[chainId]
   // V2 is deprecated (being wound down) — don't quote it on Swap. Each candidate
   // pair is an on-chain RPC quote + Pyth fetch, and V2 added a whole second
   // pipeline for a version we no longer route to. Feed `undefined` so the hooks
@@ -190,37 +190,37 @@ export function useDerivedSwapInfo(): {
   const SWAP_QUOTE_V2 = false
   const tradeInV2 = useTradeExactIn(SWAP_QUOTE_V2 && isExactIn ? parsedAmount : undefined, outputCurrency ?? undefined, 2)
   const tradeOutV2 = useTradeExactOut(inputCurrency ?? undefined, SWAP_QUOTE_V2 && !isExactIn ? parsedAmount : undefined, 2)
-  const tradeInV3Official = useTradeExactIn(
-    isExactIn && chainSupportsV3Official ? parsedAmount : undefined,
+  const tradeInV3 = useTradeExactIn(
+    isExactIn && chainSupportsV3 ? parsedAmount : undefined,
     outputCurrency ?? undefined,
-    VERSION.V3_OFFICIAL,
+    VERSION.V3,
   )
-  const tradeOutV3Official = useTradeExactOut(
+  const tradeOutV3 = useTradeExactOut(
     inputCurrency ?? undefined,
-    !isExactIn && chainSupportsV3Official ? parsedAmount : undefined,
-    VERSION.V3_OFFICIAL,
+    !isExactIn && chainSupportsV3 ? parsedAmount : undefined,
+    VERSION.V3,
   )
 
   const v2Trade = isExactIn ? tradeInV2.trade : tradeOutV2.trade
-  const v3OfficialTrade = isExactIn ? tradeInV3Official.trade : tradeOutV3Official.trade
+  const v3Trade = isExactIn ? tradeInV3.trade : tradeOutV3.trade
 
-  // Loading + insufficient unioned across V2 + V3-official. Inert
+  // Loading + insufficient unioned across V2 + V3. Inert
   // pipelines (no router on chain) are excluded so an idle one doesn't mask a
   // real "insufficient" verdict from the others.
   const loadingExactIn =
     tradeInV2.loadingExactIn ||
-    (chainSupportsV3Official && tradeInV3Official.loadingExactIn)
+    (chainSupportsV3 && tradeInV3.loadingExactIn)
   const loadingExactOut =
     tradeOutV2.loadingExactOut ||
-    (chainSupportsV3Official && tradeOutV3Official.loadingExactOut)
+    (chainSupportsV3 && tradeOutV3.loadingExactOut)
   // "Insufficient" only when EVERY deployed pipeline says insufficient.
   const insufficientIn = [
     tradeInV2.isInsufficient,
-    !chainSupportsV3Official || tradeInV3Official.isInsufficient,
+    !chainSupportsV3 || tradeInV3.isInsufficient,
   ].every(Boolean)
   const insufficientOut = [
     tradeOutV2.isInsufficient,
-    !chainSupportsV3Official || tradeOutV3Official.isInsufficient,
+    !chainSupportsV3 || tradeOutV3.isInsufficient,
   ].every(Boolean)
   const isInsufficient = insufficientIn || insufficientOut
 
@@ -230,9 +230,9 @@ export function useDerivedSwapInfo(): {
   // amount" instead of the misleading "insufficient liquidity".
   const someMaxExceeded = [
     tradeInV2.maxExceeded,
-    chainSupportsV3Official && tradeInV3Official.maxExceeded,
+    chainSupportsV3 && tradeInV3.maxExceeded,
     tradeOutV2.maxExceeded,
-    chainSupportsV3Official && tradeOutV3Official.maxExceeded,
+    chainSupportsV3 && tradeOutV3.maxExceeded,
   ].some(Boolean)
 
   // Keep tradeIn/tradeOut for the rest of the function — these are
@@ -295,10 +295,10 @@ export function useDerivedSwapInfo(): {
   //    only pairs even with zero balance.
   //  - Exact-out (user typed OUTPUT): the required input is the trade's
   //    maximumAmountIn (with slippage). Use whichever native pipeline quoted
-  //    (V3 Official / V2) — gating on v2Trade alone left the button
+  //    (V3 / V2) — gating on v2Trade alone left the button
   //    wrongly enabled with zero balance when the exact-out route was V3.
   const balanceIn = currencyBalances[Field.INPUT]
-  const exactOutTrade = v3OfficialTrade ?? v2Trade
+  const exactOutTrade = v3Trade ?? v2Trade
   const exactOutRequiredIn =
     !isExactIn && exactOutTrade && allowedSlippage
       ? computeSlippageAdjustedAmounts(exactOutTrade, allowedSlippage)[Field.INPUT]
@@ -332,7 +332,7 @@ export function useDerivedSwapInfo(): {
   // a route and the SDK signaled insufficient reserves. Surfaced as a
   // separate flag so the Swap page can combine it with aggregator-route
   // availability before deciding to block the swap.
-  const noNativeTrade = !v2Trade && !v3OfficialTrade
+  const noNativeTrade = !v2Trade && !v3Trade
   const nativePoolLiquidityInsufficient =
     !!isInsufficient && noNativeTrade && !isInputEmpty && !loadingExactIn && !loadingExactOut
 
@@ -345,7 +345,7 @@ export function useDerivedSwapInfo(): {
 
   // Per-source status for the route comparison. Surfaces EVERY BrownFi version
   // deployed on this chain (not only the ones that produced a quote) so the
-  // picker can list V2 / V3 Official side-by-side and explain a
+  // picker can list V2 / V3 side-by-side and explain a
   // missing route (no liquidity, per-swap cap). `reason` is left undefined
   // while still loading so the UI doesn't flash a premature "No route".
   const settled = !isInputEmpty && !loadingExactIn && !loadingExactOut
@@ -353,7 +353,7 @@ export function useDerivedSwapInfo(): {
   // inactive direction's hook runs with no amount, so its `hasPools` is always
   // false and would mislabel a live pool as "No pool".
   const v2Flags = isExactIn ? tradeInV2 : tradeOutV2
-  const officialFlags = isExactIn ? tradeInV3Official : tradeOutV3Official
+  const v3Flags = isExactIn ? tradeInV3 : tradeOutV3
   // Format the per-swap-cap "max input" (raw, input-token units) into a short,
   // actionable hint like "Max ~123.45 USDT" so the user knows how far to reduce.
   const fmtMaxIn = (raw?: string): string | undefined => {
@@ -395,10 +395,10 @@ export function useDerivedSwapInfo(): {
         ]
       : []),
     {
-      source: 'brownfi-v3-official' as const,
+      source: 'brownfi-v3' as const,
       sourceName: 'BrownFi V3',
-      supported: chainSupportsV3Official,
-      reason: nativeReason(v3OfficialTrade, officialFlags),
+      supported: chainSupportsV3,
+      reason: nativeReason(v3Trade, v3Flags),
     },
   ]
 
@@ -419,7 +419,7 @@ export function useDerivedSwapInfo(): {
     currencyBalances,
     parsedAmount,
     v2Trade: v2Trade ?? undefined,
-    v3OfficialTrade: v3OfficialTrade ?? undefined,
+    v3Trade: v3Trade ?? undefined,
     nativeStatuses,
     v2MaxOutputHint,
     inputError,

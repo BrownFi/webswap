@@ -22,7 +22,10 @@ vi.mock('@tanstack/react-query', () => ({
   },
 }))
 vi.mock('hooks', () => ({ useActiveWeb3React: () => ({ chainId: 4663 }) }))
-vi.mock('./useVersion', () => ({ useVersion: () => ({ version: 4 }) }))
+vi.mock('./useVersion', async () => {
+  const { VERSION } = await import('lib/sdk/constants/addresses')
+  return { useVersion: () => ({ version: VERSION.V3 }) }
+})
 vi.mock('./useContract', () => ({ usePairV2Contract: () => null }))
 vi.mock('state/multicall/hooks', () => ({ useSingleCallResult: () => ({ result: undefined }) }))
 vi.mock('./useStorageCache', () => ({
