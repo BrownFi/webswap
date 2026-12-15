@@ -49,10 +49,9 @@ import { getTokenSymbol } from 'utils'
 import { decodeContractError } from 'utils/decodeContractError'
 import { maxAmountSpend } from 'utils/maxAmountSpend'
 import { isUserRejection } from 'utils/zapErrors'
-import { wrappedCurrency } from 'utils/wrappedCurrency'
 import switchIcon from 'assets/svg/switch.svg'
 import { deadlineOf, toInputValue } from './helpers'
-import { DetailRow, V4Notice } from './shared'
+import { DetailRow } from './shared'
 
 /**
  * Swap on a V4 chain (OP Mainnet). Same screen as the V2/V3 swap — same panels,
@@ -366,22 +365,6 @@ function V4SwapForm() {
             balanceUsdPrice={pool && tokenOut ? (tokenOut.address === pool.base ? usd.baseUsd : usd.quoteUsd) : undefined}
             loading={exactIn && quoting}
           />
-
-          {nativeSide && (
-            <V4Notice testId="v4-wrap-hint">
-              BrownFi V4 pools trade WETH, not native ETH. Wrap your ETH first (choose ETH → WETH here), then swap WETH.{' '}
-              <a
-                role="button"
-                className="underline cursor-pointer"
-                onClick={() => {
-                  const weth = wrappedCurrency(ETHER, chainId)
-                  if (weth) onCurrencySelection(inputCurrency === ETHER ? Field.INPUT : Field.OUTPUT, weth)
-                }}
-              >
-                Use WETH instead
-              </a>
-            </V4Notice>
-          )}
 
           <AutoColumn gap="8px" style={{ padding: '4px 0px' }}>
             {priceText && !showWrap ? (
