@@ -30,6 +30,9 @@ import { useIsTransactionUnsupported } from 'hooks/Trades'
 import { usePythPrices } from 'hooks/usePythPrices'
 import { useHermesPrices } from 'hooks/useHermesPrices'
 import { useVersion } from 'hooks/useVersion'
+import { useV4MintInfo } from 'hooks/useV4Liquidity'
+import { isV4 } from 'lib/sdk/constants/addresses'
+import { V4Notice } from 'pages/V4/shared'
 import { decodeContractError } from 'utils/decodeContractError'
 import { isUserRejection } from 'utils/zapErrors'
 import { AppBody } from 'pages/AppBody'
@@ -41,6 +44,7 @@ import { currencyId } from 'utils/currencyId'
 import { maxAmountSpend } from 'utils/maxAmountSpend'
 import { ConfirmAddModalBottom } from './ConfirmAddModalBottom'
 import { PoolPriceBar } from './PoolPriceBar'
+import { V4PrivateBadge } from './V4PrivateBadge'
 import { SwitchZap } from './Zap/SwitchZap'
 import { getApprovalBuffer } from './utils'
 import { ZapForm } from './Zap/ZapForm'
@@ -64,14 +68,23 @@ export default function AddLiquidity() {
   const currencyA = useCurrency(currencyIdA)
   const currencyB = useCurrency(currencyIdB)
 
+  // BrownFi V4 (OP Mainnet): the same screen, fed by the V4 read layer instead of a
+  // pair contract. `v4Mint` has the shape of useDerivedMintInfo; on a V4 chain every
+  // V2/V3 hook below is handed no currencies, so none of them reads anything.
+  const v4 = isV4(version)
+  const v4Mint = useV4MintInfo(v4, currencyA ?? undefined, currencyB ?? undefined)
+  const v3CurrencyA = v4 ? undefined : currencyA ?? undefined
+  const v3CurrencyB = v4 ? undefined : currencyB ?? undefined
+  const zapOn = useZap && !v4 // V4 has no zap: the toggle is not rendered there
+
   // Hermes-direct sizing: the router self-updates the on-chain oracle from the
   // fresh Hermes blob inside the add tx, so the contract always executes at the
   // live price. Size the amounts from that SAME live Hermes price so the FE's
   // preview equals the contract's execution on every chain — independent of any
   // on-chain oracle's staleness or whether a keeper is running. Fall back to the
   // on-chain oracle read when Hermes hasn't returned both sides.
-  const onChainPrices = usePythPrices({ currencyA, currencyB, chainId })
-  const hermesPrices = useHermesPrices({ currencyA, currencyB, chainId, version })
+  const onChainPrices = usePythPrices({ currencyA: v3CurrencyA, currencyB: v3CurrencyB, chainId })
+  const hermesPrices = useHermesPrices({ currencyA: v3CurrencyA, currencyB: v3CurrencyB, chainId, version })
   const pythPrices =
     hermesPrices[Field.CURRENCY_A] > 0 && hermesPrices[Field.CURRENCY_B] > 0 ? hermesPrices : onChainPrices
   const hasPythPrices = pythPrices.CURRENCY_A + pythPrices.CURRENCY_B > 0
@@ -86,6 +99,7 @@ export default function AddLiquidity() {
 
   // mint state
   const { independentField, typedValue, otherTypedValue } = useMintState()
+  const v3Mint = useDerivedMintInfo(v3CurrencyA, v3CurrencyB, version >= 2 ? pythPrices : undefined)
   const {
     dependentField,
     currencies,
@@ -99,13 +113,13 @@ export default function AddLiquidity() {
     liquidityMinted,
     poolTokenPercentage,
     error,
-  } = useDerivedMintInfo(currencyA ?? undefined, currencyB ?? undefined, version >= 2 ? pythPrices : undefined)
+  } = v4Mint ?? v3Mint
 
   // Per-pool TVL cap gate for the non-zap add path (the zap forms gate themselves).
   // Blocks the add on click (Approve + Supply) with a notice when it would push the
   // pool past its cap (+ tolerance) — no button disable. No-op for un-gated pools.
   const { createToast } = useToast()
-  const tvlGate = useTvlGate(pair ?? undefined)
+  const tvlGate = useTvlGate(v4 ? undefined : pair ?? undefined)
   // USD value of this two-sided add = each side's amount × its price. Compared with
   // the current TVL against cap × (1 + tolerance).
   const addValueUsd =
@@ -199,8 +213,9 @@ export default function AddLiquidity() {
   const approvalAmountB = useMemo(() => getApprovalBuffer(parsedAmountBForApproval), [parsedAmountBForApproval])
 
   // check whether the user has approved the router on the tokens
-  const [approvalA, approveACallback] = useApproveCallback(approvalAmountA, getRouterAddress(chainId || 0, version))
-  const [approvalB, approveBCallback] = useApproveCallback(approvalAmountB, getRouterAddress(chainId || 0, version))
+  const routerAddress = v4Mint ? v4Mint.v4.router : getRouterAddress(chainId || 0, version)
+  const [approvalA, approveACallback] = useApproveCallback(approvalAmountA, routerAddress)
+  const [approvalB, approveBCallback] = useApproveCallback(approvalAmountB, routerAddress)
 
   async function onAdd() {
     // Defense-in-depth: also gate here (not just the button) so a TVL cross while
@@ -213,6 +228,13 @@ export default function AddLiquidity() {
       const { [Field.CURRENCY_A]: parsedAmountA, [Field.CURRENCY_B]: parsedAmountB } = parsedAmounts
       setAttemptingTxn(true)
       setErrorMessage(undefined)
+      if (v4Mint) {
+        // V4: Router.addLiquidity, preflighted and recorded by useV4SendTransaction.
+        const hash = await v4Mint.v4.supply()
+        setAttemptingTxn(false)
+        setTxHash(hash)
+        return
+      }
       const response = await addLiquidity(
         chainId,
         library as any,
@@ -334,6 +356,11 @@ export default function AddLiquidity() {
 
   const handleCurrencyASelect = useCallback(
     (currencyA: Currency) => {
+      if (v4Mint) {
+        const path = v4Mint.v4.selectPath(Field.CURRENCY_A, currencyA)
+        if (path) navigate(path)
+        return
+      }
       const newCurrencyIdA = currencyId(currencyA)
       if (newCurrencyIdA === currencyIdB) {
         navigate(`/add/${currencyIdB}/${currencyIdA}`)
@@ -341,10 +368,15 @@ export default function AddLiquidity() {
         navigate(`/add/${newCurrencyIdA}/${currencyIdB}`)
       }
     },
-    [currencyIdB, navigate, currencyIdA],
+    [currencyIdB, navigate, currencyIdA, v4Mint],
   )
   const handleCurrencyBSelect = useCallback(
     (currencyB: Currency) => {
+      if (v4Mint) {
+        const path = v4Mint.v4.selectPath(Field.CURRENCY_B, currencyB)
+        if (path) navigate(path)
+        return
+      }
       const newCurrencyIdB = currencyId(currencyB)
       if (currencyIdA === newCurrencyIdB) {
         if (currencyIdB) {
@@ -356,7 +388,7 @@ export default function AddLiquidity() {
         navigate(`/add/${currencyIdA ? currencyIdA : 'ETH'}/${newCurrencyIdB}`)
       }
     },
-    [currencyIdA, navigate, currencyIdB],
+    [currencyIdA, navigate, currencyIdB, v4Mint],
   )
 
   const handleDismissConfirmation = useCallback(() => {
@@ -371,12 +403,13 @@ export default function AddLiquidity() {
     setErrorMessage(undefined)
   }, [onFieldAInput, txHash])
 
-  const isCreate = location.pathname.includes('/create')
+  const isCreate = !v4 && location.pathname.includes('/create')
 
   const addIsUnsupported = useIsTransactionUnsupported(currencies?.CURRENCY_A, currencies?.CURRENCY_B)
 
-  const currency0 = pair ? unwrappedToken(pair.token0) : undefined
-  const currency1 = pair ? unwrappedToken(pair.token1) : undefined
+  // V4 pools hold WETH and the Router takes no native ETH, so WETH is shown as WETH there.
+  const currency0 = pair ? (v4 ? pair.token0 : unwrappedToken(pair.token0)) : undefined
+  const currency1 = pair ? (v4 ? pair.token1 : unwrappedToken(pair.token1)) : undefined
 
   return (
     <>
@@ -391,6 +424,7 @@ export default function AddLiquidity() {
               <span style={{ fontFamily: 'Inter', fontWeight: 600, fontSize: '20px', lineHeight: '30px', color: '#FBFBFD' }}>
                 <DoubleCurrencySymbol currency0={currency0} currency1={currency1} />
               </span>
+              {v4Mint?.v4.isPrivate && <V4PrivateBadge />}
             </div>
           ) : pairState === PairState.LOADING ? (
             <div className="flex items-center gap-3">
@@ -417,16 +451,18 @@ export default function AddLiquidity() {
               - Invalid Pool -
             </span>
           )}
-          <div className="ml-auto">
-            <SwitchZap enabled={useZap} onToggle={() => setUseZap((prev) => !prev)} version={version} />
-          </div>
+          {!v4 && (
+            <div className="ml-auto">
+              <SwitchZap enabled={useZap} onToggle={() => setUseZap((prev) => !prev)} version={version} />
+            </div>
+          )}
         </div>
 
-        {useZap && isV3Like(version) && pair ? (
+        {zapOn && isV3Like(version) && pair ? (
           <Wrapper>
             <V3ZapForm pair={pair} pairState={pairState} currencies={currencies} allowedSlippage={allowedSlippage} />
           </Wrapper>
-        ) : useZap && pair ? (
+        ) : zapOn && pair ? (
           <Wrapper>
             <ZapForm pair={pair} pairState={pairState} currencies={currencies} allowedSlippage={allowedSlippage} />
           </Wrapper>
@@ -463,6 +499,7 @@ export default function AddLiquidity() {
               currencyToAdd={pair?.liquidityToken}
             />
             <AutoColumn gap="20px">
+              {v4Mint?.v4.notice && <V4Notice testId="v4-add-access">{v4Mint.v4.notice}</V4Notice>}
               <CurrencyInputPanel
                 value={formattedAmounts[Field.CURRENCY_A]}
                 onUserInput={(value) => {
@@ -571,10 +608,15 @@ export default function AddLiquidity() {
                       }
                       expertMode ? onAdd() : setShowConfirm(true)
                     }}
-                    disabled={!isValid || approvalA !== ApprovalState.APPROVED || approvalB !== ApprovalState.APPROVED}
+                    disabled={
+                      !isValid ||
+                      !!v4Mint?.v4.pending ||
+                      approvalA !== ApprovalState.APPROVED ||
+                      approvalB !== ApprovalState.APPROVED
+                    }
                     error={!isValid && !!parsedAmounts[Field.CURRENCY_A] && !!parsedAmounts[Field.CURRENCY_B]}
                   >
-                    {error ?? 'Supply'}
+                    {error ?? (v4Mint?.v4.pending ? <Dots>Loading</Dots> : 'Supply')}
                   </ButtonError>
                 </AutoColumn>
               )}
@@ -583,8 +625,10 @@ export default function AddLiquidity() {
         )}
 
         {!addIsUnsupported ? (
-          pair && !noLiquidity && pairState !== PairState.INVALID ? (
-            <MinimalInfoCard showUnwrapped={oneCurrencyIsWETH} pair={pair} />
+          // The card's "no position yet" text quotes the pair contract's trading fee, which a
+          // V4 pool does not have — on V4 the card shows only once there is a position.
+          pair && !noLiquidity && pairState !== PairState.INVALID && (!v4Mint || v4Mint.v4.hasPosition) ? (
+            <MinimalInfoCard showUnwrapped={v4 || oneCurrencyIsWETH} pair={pair} />
           ) : null
         ) : (
           <UnsupportedCurrencyFooter

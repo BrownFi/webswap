@@ -28,6 +28,9 @@ import { ApprovalState, useApproveCallback } from 'hooks/useApproveCallback'
 import useDebounce from 'hooks/useDebounce'
 import useTransactionDeadline from 'hooks/useTransactionDeadline'
 import { useVersion } from 'hooks/useVersion'
+import { useV4BurnInfo } from 'hooks/useV4Liquidity'
+import { isV4 } from 'lib/sdk/constants/addresses'
+import { V4PrivateBadge } from 'pages/AddLiquidity/V4PrivateBadge'
 import { SwitchZap } from 'pages/AddLiquidity/Zap/SwitchZap'
 import { isZapSupportedOnChain } from 'pages/AddLiquidity/Zap/zapHelpers'
 import { ZapRoutePreview } from 'pages/AddLiquidity/Zap/ZapRoutePreview'
@@ -50,6 +53,7 @@ import { wrappedCurrency } from 'utils/wrappedCurrency'
 import { estimateGasWithMargin } from 'utils/estimateGasWithMargin'
 import { useQueryClient } from '@tanstack/react-query'
 import { KyberZapOutRouteData } from './zapHelpers'
+import { V4ClaimFeesCard } from './V4ClaimFeesCard'
 
 export default function RemoveLiquidity() {
   const { currencyIdA, currencyIdB } = useParams<{ currencyIdA: string; currencyIdB: string }>()
@@ -61,12 +65,20 @@ export default function RemoveLiquidity() {
   const addTransaction = useTransactionAdder()
   const supportsZapV2 = useMemo(() => isZapSupportedOnChain(chainId), [chainId])
   const supportsZapV3 = useMemo(() => isV3ZapSupported(chainId, version), [chainId, version])
-  const supportsZap = supportsZapV2 || supportsZapV3
+  // BrownFi V4 (OP Mainnet): the same screen, fed by the V4 read layer. V4 has no zap.
+  const v4 = isV4(version)
+  const supportsZap = !v4 && (supportsZapV2 || supportsZapV3)
   const [useZap, setUseZap] = useState(false)
   const [zapOutCurrency, setZapOutCurrency] = useState<Currency | null>(null)
   const [isZapCurrencyModalOpen, setIsZapCurrencyModalOpen] = useState(false)
 
-  const [currencyA, currencyB] = [useCurrency(currencyIdA) ?? undefined, useCurrency(currencyIdB) ?? undefined]
+  const [pathCurrencyA, pathCurrencyB] = [useCurrency(currencyIdA) ?? undefined, useCurrency(currencyIdB) ?? undefined]
+  // `v4Burn` has the shape of useDerivedBurnInfo. On V4 the screen shows the pool's own
+  // tokens (WETH, never native ETH) and useDerivedBurnInfo below is handed no currencies.
+  const v4Burn = useV4BurnInfo(v4, pathCurrencyA, pathCurrencyB)
+  const [currencyA, currencyB]: [Currency | undefined, Currency | undefined] = v4Burn
+    ? [v4Burn.v4.tokenA, v4Burn.v4.tokenB]
+    : [pathCurrencyA, pathCurrencyB]
   const [tokenA, tokenB] = useMemo(() => [wrappedCurrency(currencyA, chainId), wrappedCurrency(currencyB, chainId)], [
     currencyA,
     currencyB,
@@ -90,10 +102,8 @@ export default function RemoveLiquidity() {
   }, [supportsZap, useZap])
 
   const { independentField, typedValue } = useBurnState()
-  const { pair, parsedAmounts, error: derivedError } = useDerivedBurnInfo(
-    currencyA ?? undefined,
-    currencyB ?? undefined,
-  )
+  const v3Burn = useDerivedBurnInfo(v4 ? undefined : currencyA, v4 ? undefined : currencyB)
+  const { pair, parsedAmounts, error: derivedError } = v4Burn ?? v3Burn
   const { onUserInput } = useBurnActionHandlers()
 
   const [showConfirm, setShowConfirm] = useState<boolean>(false)
@@ -139,7 +149,7 @@ export default function RemoveLiquidity() {
   // version, sorts by amountOut desc with native tie-break, and returns the
   // winner. V2 today = Kyber-only; V3 = both native and Kyber compete.
   const { best, attempts: zapAttempts, isLoading: isLoadingZapRoute } = useBestZapOutRoute({
-    pair: pair ?? undefined,
+    pair: v4 ? undefined : pair ?? undefined,
     liquidityRaw: useZap && Number(amountOut) > 0 ? amountOut : undefined,
     tokenOut: useZap ? zapOutCurrency ?? undefined : undefined,
     account: account ?? undefined,
@@ -156,11 +166,13 @@ export default function RemoveLiquidity() {
   )
 
   const approvalSpender = useMemo(() => {
+    if (v4) return undefined // the V4 Core burns the LP tokens itself: nothing to approve
     if (useZap && best?.routerAddress) return best.routerAddress
     return chainId ? getRouterAddress(chainId, version) : undefined
-  }, [useZap, best, chainId, version])
+  }, [v4, useZap, best, chainId, version])
 
-  const [approval, approveCallback] = useApproveCallback(parsedAmounts[Field.LIQUIDITY], approvalSpender)
+  const [approval, approveCallback] = useApproveCallback(v4 ? undefined : parsedAmounts[Field.LIQUIDITY], approvalSpender)
+  const approved = v4 || approval === ApprovalState.APPROVED
 
   const zapOutValidationError = useMemo(() => {
     if (!useZap || !supportsZap) return undefined
@@ -232,7 +244,12 @@ export default function RemoveLiquidity() {
 
       setAttemptingTxn(true)
       setErrorMessage(undefined)
-      if (useZap && supportsZap) {
+      if (v4Burn) {
+        // V4: Core.removeLiquidity, preflighted and recorded by useV4SendTransaction.
+        const hash = await v4Burn.v4.remove()
+        setAttemptingTxn(false)
+        setTxHash(hash)
+      } else if (useZap && supportsZap) {
         // Single dispatch path for both V2 (Kyber) and V3 (native or Kyber):
         // the orchestration hook has already picked the winning adapter via
         // `best.source`; we look it up in the registry and ask it to build
@@ -311,6 +328,10 @@ export default function RemoveLiquidity() {
       setErrorMessage(msg)
     }
   }
+
+  // V2/V3: the pair's price. V4 prices at the oracle, not off its reserves.
+  const priceOf = (token: typeof tokenA) =>
+    v4Burn ? v4Burn.v4.priceOf(token) : token && pair ? pair.priceOf(token).toSignificant(6) : '-'
 
   function modalHeader() {
     if (useZap && zapOutCurrency) {
@@ -395,14 +416,14 @@ export default function RemoveLiquidity() {
                 Price
               </Text>
               <Text fontWeight={500} fontSize={16} color={theme.white}>
-                1 {getTokenSymbol(currencyA, chainId)} = {tokenA ? pair.priceOf(tokenA).toSignificant(6) : '-'}{' '}
+                1 {getTokenSymbol(currencyA, chainId)} = {priceOf(tokenA)}{' '}
                 {getTokenSymbol(currencyB, chainId)}
               </Text>
             </RowBetween>
             <RowBetween>
               <div />
               <Text fontWeight={500} fontSize={16} color={theme.white}>
-                1 {getTokenSymbol(currencyB, chainId)} = {tokenB ? pair.priceOf(tokenB).toSignificant(6) : '-'}{' '}
+                1 {getTokenSymbol(currencyB, chainId)} = {priceOf(tokenB)}{' '}
                 {getTokenSymbol(currencyA, chainId)}
               </Text>
             </RowBetween>
@@ -550,13 +571,17 @@ export default function RemoveLiquidity() {
                     Receive
                   </Text>
 
-                  <SwitchZap
-                    enabled={useZap}
-                    version={version}
-                    onToggle={() => {
-                      setUseZap((prev) => !prev)
-                    }}
-                  />
+                  {v4 ? (
+                    v4Burn?.v4.isPrivate && <V4PrivateBadge />
+                  ) : (
+                    <SwitchZap
+                      enabled={useZap}
+                      version={version}
+                      onToggle={() => {
+                        setUseZap((prev) => !prev)
+                      }}
+                    />
+                  )}
                 </div>
 
                 {useZap && supportsZap ? (
@@ -671,19 +696,21 @@ export default function RemoveLiquidity() {
               </AutoColumn>
             </RemoveLiqudityCard>
 
+            {v4Burn?.v4.pool && <V4ClaimFeesCard pool={v4Burn.v4.pool} tokenA={v4Burn.v4.tokenA} tokenB={v4Burn.v4.tokenB} />}
+
             {pair && (
               <div style={{ display: 'none', padding: '10px 20px', color: 'white' }}>
                 <RowBetween>
                   Price:
                   <div>
-                    1 {getTokenSymbol(currencyA, chainId)} = {tokenA ? pair.priceOf(tokenA).toSignificant(6) : '-'}{' '}
+                    1 {getTokenSymbol(currencyA, chainId)} = {priceOf(tokenA)}{' '}
                     {getTokenSymbol(currencyB, chainId)}
                   </div>
                 </RowBetween>
                 <RowBetween>
                   <div />
                   <div>
-                    1 {getTokenSymbol(currencyB, chainId)} = {tokenB ? pair.priceOf(tokenB).toSignificant(6) : '-'}{' '}
+                    1 {getTokenSymbol(currencyB, chainId)} = {priceOf(tokenB)}{' '}
                     {getTokenSymbol(currencyA, chainId)}
                   </div>
                 </RowBetween>
@@ -694,7 +721,8 @@ export default function RemoveLiquidity() {
                 <ConnectWallet />
               ) : (
                 <RowBetween style={{ gap: '16px' }}>
-                  <ButtonConfirmed
+                  {/* V4 needs no approval step (the Core burns the LP tokens itself) */}
+                  {!v4 && <ButtonConfirmed
                     onClick={approveCallback}
                     confirmed={approval === ApprovalState.APPROVED}
                     disabled={approval !== ApprovalState.NOT_APPROVED}
@@ -716,13 +744,13 @@ export default function RemoveLiquidity() {
                     ) : (
                       'Approve'
                     )}
-                  </ButtonConfirmed>
+                  </ButtonConfirmed>}
 
                   <ButtonError
                     onClick={() => {
                       setShowConfirm(true)
                     }}
-                    disabled={!isValid || approval !== ApprovalState.APPROVED}
+                    disabled={!isValid || !approved}
                     error={!isValid}
                     fontWeight={500}
                     fontSize={16}
@@ -742,8 +770,8 @@ export default function RemoveLiquidity() {
             </div>
           </AutoColumn>
         </Wrapper>
-        {pair && (
-          <MinimalInfoCard showUnwrapped={oneCurrencyIsWETH} pair={pair} />
+        {pair && (!v4Burn || v4Burn.v4.hasPosition) && (
+          <MinimalInfoCard showUnwrapped={v4 || oneCurrencyIsWETH} pair={pair} />
         )}
         </div>
       </AppBody>
