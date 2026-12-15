@@ -33,6 +33,8 @@ const Settings = lazy(() => import('./Admin'))
 const ClmmApp = lazy(() => import('@clmm/ClmmApp'))
 // V4 screens (OP Mainnet). Lazy, so chains without V4 never download them.
 const V4Swap = lazy(() => import('./V4/Swap'))
+const V4AddLiquidity = lazy(() => import('./V4/AddLiquidity'))
+const V4RemoveLiquidity = lazy(() => import('./V4/RemoveLiquidity'))
 
 const BodyWrapper = styled.div<{ $clmm?: boolean }>`
   display: flex;
@@ -172,7 +174,7 @@ export default function App() {
               path="/add"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <V4Gate>
+                  <V4Gate v4={<V4AddLiquidity />}>
                     <AddLiquidity />
                   </V4Gate>
                 </RouteErrorBoundary>
@@ -181,7 +183,7 @@ export default function App() {
             <Route
               path="/add/:currencyIdA"
               element={
-                <V4Gate>
+                <V4Gate v4={<V4AddLiquidity />}>
                   <RedirectOldAddLiquidityPathStructure />
                 </V4Gate>
               }
@@ -190,7 +192,7 @@ export default function App() {
               path="/add/:currencyIdA/:currencyIdB"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <V4Gate>
+                  <V4Gate v4={<V4AddLiquidity />}>
                     <RedirectDuplicateTokenIds />
                   </V4Gate>
                 </RouteErrorBoundary>
@@ -201,7 +203,7 @@ export default function App() {
               path="/remove/:currencyIdA/:currencyIdB"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <V4Gate>
+                  <V4Gate v4={<V4RemoveLiquidity />}>
                     <RemoveLiquidity />
                   </V4Gate>
                 </RouteErrorBoundary>
