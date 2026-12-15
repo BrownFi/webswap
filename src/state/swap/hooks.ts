@@ -16,7 +16,8 @@ import { Field, replaceSwapState, selectCurrency, setRecipient, switchCurrencies
 import { SwapState } from './reducer'
 import { useUserSlippageTolerance } from 'state/user/hooks'
 import { computeSlippageAdjustedAmounts } from 'utils/prices'
-import { ROUTER_ADDRESS_V3, VERSION } from 'lib/sdk/constants/addresses'
+import { ROUTER_ADDRESS_V3, VERSION, isV4 } from 'lib/sdk/constants/addresses'
+import { useVersion } from 'hooks/useVersion'
 
 export function useSwapState(): AppState['swap'] {
   return useSelector<AppState, AppState['swap']>((state) => state.swap)
@@ -181,15 +182,21 @@ export function useDerivedSwapInfo(): {
   // Each pipeline is gated by whether that deployment's router exists on the
   // chain; hook call order stays stable (we always call the hooks, feeding
   // `undefined` amount to skip the multicall when inert).
-  const chainSupportsV3 = !!chainId && !!ROUTER_ADDRESS_V3[chainId]
+  // A V4 chain quotes NEITHER pipeline: its one route source is the V4 pool
+  // (hooks/useV4SwapRoute). Gated on the resolved version, not on the address maps —
+  // OP still carries a retired V2 entry there.
+  const { version } = useVersion({ chainId })
+  const onV4 = isV4(version)
+  const chainSupportsV3 = !onV4 && !!chainId && !!ROUTER_ADDRESS_V3[chainId]
   // V2 is deprecated (being wound down) — don't quote it on Swap. Each candidate
   // pair is an on-chain RPC quote + Pyth fetch, and V2 added a whole second
   // pipeline for a version we no longer route to. Feed `undefined` so the hooks
   // stay called (stable order) but skip the multicall. Flip SWAP_QUOTE_V2 to
   // re-enable. Pool detail/list still read V2 independently.
   const SWAP_QUOTE_V2 = false
-  const tradeInV2 = useTradeExactIn(SWAP_QUOTE_V2 && isExactIn ? parsedAmount : undefined, outputCurrency ?? undefined, 2)
-  const tradeOutV2 = useTradeExactOut(inputCurrency ?? undefined, SWAP_QUOTE_V2 && !isExactIn ? parsedAmount : undefined, 2)
+  const quoteV2 = SWAP_QUOTE_V2 && !onV4
+  const tradeInV2 = useTradeExactIn(quoteV2 && isExactIn ? parsedAmount : undefined, outputCurrency ?? undefined, 2)
+  const tradeOutV2 = useTradeExactOut(inputCurrency ?? undefined, quoteV2 && !isExactIn ? parsedAmount : undefined, 2)
   const tradeInV3 = useTradeExactIn(
     isExactIn && chainSupportsV3 ? parsedAmount : undefined,
     outputCurrency ?? undefined,
@@ -384,7 +391,7 @@ export function useDerivedSwapInfo(): {
   }
   const nativeStatuses = [
     // V2 row only when we actually quote V2 on Swap (see SWAP_QUOTE_V2).
-    ...(SWAP_QUOTE_V2
+    ...(quoteV2
       ? [
           {
             source: 'brownfi-v2' as const,

@@ -23,6 +23,8 @@ import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useActiveWeb3React } from 'hooks'
 import { useVersion } from 'hooks/useVersion'
+import { isV4 } from 'lib/sdk/constants/addresses'
+import type { V4RouteDetails, V4RouteSource } from 'hooks/useV4SwapRoute'
 import { useSelectedAggregator } from 'state/user/hooks'
 import { getAggregatorsFor } from 'services/aggregators'
 import type {
@@ -43,7 +45,7 @@ const REFRESH_INTERVAL_MS = 20_000
 
 export interface UnifiedRoute {
   source: RouteSource
-  /** Display name: "BrownFi V2" / "BrownFi V3" for native, aggregator's `name` otherwise. */
+  /** Display name: "BrownFi V2" / "BrownFi V3" / "BrownFi V4" for native, aggregator's `name` otherwise. */
   sourceName: string
   amountOut: BigNumber
   amountOutMin: BigNumber
@@ -51,6 +53,8 @@ export interface UnifiedRoute {
   priceImpact?: number
   /** Populated when source is BrownFi (v2 or v3). */
   nativeTrade?: Trade
+  /** Populated when source is BrownFi V4: pool, quote, bound, spender (hooks/useV4SwapRoute). */
+  v4?: V4RouteDetails
   /** Populated for aggregator routes; opaque to the orchestrator. */
   aggregatorQuote?: AggregatorQuote<unknown>
   /** When set, the route exists (a quote returned) but can't be used —
@@ -97,6 +101,9 @@ export interface UseBestSwapRouteParams {
   slippageBps: number
   /** unix seconds. */
   deadline: number
+  /** The BrownFi V4 source (useV4SwapRoute). On a V4 chain it is the ONLY source:
+   *  no V2/V3 trade is compared and no aggregator is quoted. Ignored elsewhere. */
+  v4?: V4RouteSource
 }
 
 export interface UseBestSwapRouteResult {
@@ -163,18 +170,22 @@ export function useBestSwapRoute(params: UseBestSwapRouteParams): UseBestSwapRou
     account,
     slippageBps,
     deadline,
+    v4,
   } = params
 
   const { chainId } = useActiveWeb3React()
   const { version } = useVersion({ chainId })
+  const onV4 = isV4(version)
   const [selected] = useSelectedAggregator()
 
   // Aggregators that can quote on this chain × version. Memoized by the
   // chainId/version pair only — adapters themselves are module singletons.
+  // None on a V4 chain: adapters gate on the chain alone, and V4 swaps only
+  // through its own Router.
   const aggregators = useMemo(() => {
-    if (!chainId) return []
+    if (!chainId || onV4) return []
     return getAggregatorsFor(chainId, version as BrownFiVersion)
-  }, [chainId, version])
+  }, [chainId, version, onV4])
 
   // Stable cache key — null when we shouldn't fire (missing inputs). We
   // ALWAYS quote every supported aggregator (even when the user has pinned
@@ -214,6 +225,21 @@ export function useBestSwapRoute(params: UseBestSwapRouteParams): UseBestSwapRou
   })
 
   return useMemo(() => {
+    // V4 chain: the V4 pool is the one source. A pinned aggregator / version
+    // carried over from another chain does not apply here.
+    if (onV4) {
+      const route = v4?.route ?? null
+      return {
+        best: route && !route.unavailable ? route : null,
+        candidates: route ? [route] : [],
+        isLoading: !!v4?.isLoading,
+        isStale: false,
+        refetchAll: v4?.refetch ?? (() => undefined),
+        lastFetchedAt: v4?.fetchedAt ?? 0,
+        refreshIntervalMs: v4?.refreshIntervalMs ?? REFRESH_INTERVAL_MS,
+      }
+    }
+
     const candidates: UnifiedRoute[] = []
 
     // BrownFi V2 + V3 — surfaced as separate candidates so the user can compare
@@ -364,5 +390,5 @@ export function useBestSwapRoute(params: UseBestSwapRouteParams): UseBestSwapRou
       lastFetchedAt,
       refreshIntervalMs: REFRESH_INTERVAL_MS,
     }
-  }, [aggregators, v2Trade, v3Trade, v2Unavailable, nativeStatuses, v2MaxOutputHint, baseKey, queries, selected, slippageBps])
+  }, [aggregators, v2Trade, v3Trade, v2Unavailable, nativeStatuses, v2MaxOutputHint, baseKey, queries, selected, slippageBps, onV4, v4])
 }

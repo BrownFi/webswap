@@ -44,6 +44,9 @@ const keys = {
 // quote should track the market, so the payload behind a quote is at most this old.
 const PYTH_UPDATE_STALE_MS = 10_000
 
+/** How often an open quote is re-simulated. */
+export const V4_QUOTE_REFRESH_MS = 15_000
+
 /** A revert is the contract's answer, not a flaky RPC — retrying cannot change it. */
 const retryUnlessReverted = (failureCount: number, error: unknown) =>
   !(error instanceof V4RevertError) && failureCount < 2
@@ -134,7 +137,7 @@ export function useV4Quote({ chainId, pool, tokenIn, amount, exactIn }: UseV4Quo
     },
     enabled: !!deployment && !!pool && !!tokenIn && amount !== undefined && amount > 0n,
     staleTime: PYTH_UPDATE_STALE_MS,
-    refetchInterval: 15_000,
+    refetchInterval: V4_QUOTE_REFRESH_MS,
     retry: retryUnlessReverted,
   })
 }
@@ -185,6 +188,36 @@ export function pickV4Pool(pools: readonly V4Pool[] | undefined, tokenA?: string
         ((isAddressEqual(p.base, a) && isAddressEqual(p.quote, b)) || (isAddressEqual(p.base, b) && isAddressEqual(p.quote, a))),
     )
     .sort((x, y) => (x.reserveBase === y.reserveBase ? 0 : x.reserveBase > y.reserveBase ? -1 : 1))[0]
+}
+
+const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
+/**
+ * The pool a swap of tokenA against tokenB runs on. A link can name the pool
+ * (`?chain=<id>&pool=<PoolId>`, utils/v4Links.ts): that pool is used while it is on
+ * the active chain and its two tokens are the selected pair, in either order.
+ * Otherwise (no link, another chain, unknown id, or the user picked another token)
+ * the pair lookup of pickV4Pool decides.
+ */
+export function selectV4SwapPool(
+  pools: readonly V4Pool[] | undefined,
+  ref: { chainId?: number; poolId?: string } | undefined,
+  chainId: number | undefined,
+  tokenA?: string,
+  tokenB?: string,
+): V4Pool | undefined {
+  if (!pools || !tokenA || !tokenB) return undefined
+  if (ref?.poolId && (ref.chainId === undefined || ref.chainId === chainId)) {
+    const named = pools.find((p) => sameAddress(p.id, ref.poolId!))
+    if (
+      named &&
+      ((sameAddress(named.base, tokenA) && sameAddress(named.quote, tokenB)) ||
+        (sameAddress(named.base, tokenB) && sameAddress(named.quote, tokenA)))
+    ) {
+      return named
+    }
+  }
+  return pickV4Pool(pools, tokenA, tokenB)
 }
 
 /** The V4 pool that trades tokenA against tokenB, if one exists. */

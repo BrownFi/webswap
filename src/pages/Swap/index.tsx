@@ -26,6 +26,10 @@ import useENSAddress from 'hooks/useENSAddress'
 import { useSwapCallback } from 'hooks/useSwapCallback'
 import { useAggregatorSwapCallback } from 'hooks/useAggregatorSwapCallback'
 import { useBestSwapRoute, type UnifiedRoute } from 'hooks/useBestSwapRoute'
+import { useV4SwapCallback, useV4SwapRoute, v4ImpactSeverity } from 'hooks/useV4SwapRoute'
+import { useVersion } from 'hooks/useVersion'
+import { isV4 } from 'lib/sdk/constants/addresses'
+import { V4SwapDetails } from 'components/swap/V4SwapDetails'
 import { decodeContractError } from 'utils/decodeContractError'
 import { isBrownFiSource } from 'services/aggregators/types'
 import useTransactionDeadline from 'hooks/useTransactionDeadline'
@@ -187,13 +191,15 @@ function SwapForm() {
   // Single fetch per pair (cached, 60s refresh) — used by RouteComparison to
   // display USD value alongside each row's amountOut. Output side is what
   // matters for routing decisions; input USD isn't shown today.
+  // BrownFi V4 chain (OP Mainnet): same page, one route source — the V4 pool
+  // (useV4SwapRoute below). The V2/V3/aggregator sources are not asked there.
+  const { version } = useVersion({ chainId })
+  const onV4 = isV4(version)
   const pythPrices = usePythPrices({
     chainId: chainId as ChainId,
-    currencyA: currencies[Field.INPUT],
-    currencyB: currencies[Field.OUTPUT],
+    currencyA: onV4 ? undefined : currencies[Field.INPUT],
+    currencyB: onV4 ? undefined : currencies[Field.OUTPUT],
   })
-  const inputUsdPrice = pythPrices.CURRENCY_A || undefined
-  const outputUsdPrice = pythPrices.CURRENCY_B || undefined
 
   const { wrapType, execute: onWrap, inputError: wrapInputError } = useWrapCallback(
     currencies[Field.INPUT],
@@ -214,6 +220,18 @@ function SwapForm() {
   }
 
   const showWrap: boolean = wrapType !== WrapType.NOT_APPLICABLE
+  const v4 = useV4SwapRoute({
+    enabled: onV4,
+    isWrap: showWrap,
+    inputCurrency: currencies[Field.INPUT],
+    outputCurrency: currencies[Field.OUTPUT],
+    independentField,
+    typedValue,
+    slippageBps: allowedSlippage,
+    inputBalance: currencyBalances[Field.INPUT],
+  })
+  const inputUsdPrice = onV4 ? v4.inputUsd : pythPrices.CURRENCY_A || undefined
+  const outputUsdPrice = onV4 ? v4.outputUsd : pythPrices.CURRENCY_B || undefined
   const { address: recipientAddress } = useENSAddress(recipient)
   // BrownFi-native trade. Smart routing in useBestSwapRoute compares this
   // candidate against every supported aggregator and picks the best
@@ -309,6 +327,7 @@ function SwapForm() {
     account: account ?? undefined,
     slippageBps: allowedSlippage,
     deadline: deadline ? deadline.toNumber() : Math.floor(Date.now() / 1000) + 600,
+    v4: v4.source,
   })
   // When the confirm modal is open, freeze on the snapshot taken at open
   // time so signing uses what the user actually saw — Kyber's 20s
@@ -325,6 +344,8 @@ function SwapForm() {
   // active native trade exists (e.g., aggregator route wins — in that
   // case the V2/V3 detail panel isn't rendered anyway).
   const displayTrade = activeNativeTrade ?? (showWrap ? undefined : v2Trade)
+  // A BrownFi V4 route carries a Router quote instead of an SDK Trade.
+  const v4Route = activeBest?.v4
 
   // parsedAmounts maps INPUT/OUTPUT → CurrencyAmount. The dependent side
   // (the one the user didn't type) is sourced from the active trade —
@@ -337,8 +358,9 @@ function SwapForm() {
         [Field.OUTPUT]: parsedAmount,
       }
     : {
-        [Field.INPUT]: independentField === Field.INPUT ? parsedAmount : displayTrade?.inputAmount,
-        [Field.OUTPUT]: independentField === Field.OUTPUT ? parsedAmount : displayTrade?.outputAmount,
+        [Field.INPUT]: independentField === Field.INPUT ? parsedAmount : v4Route?.inputAmount ?? displayTrade?.inputAmount,
+        [Field.OUTPUT]:
+          independentField === Field.OUTPUT ? parsedAmount : v4Route?.outputAmount ?? displayTrade?.outputAmount,
       }
 
   const formattedAmounts = {
@@ -366,6 +388,10 @@ function SwapForm() {
     // reason WHY (per-trade cap / thin pool) is more useful than "insufficient
     // balance" — the trade can't go through at this size even with the funds.
     const isBalanceError = !!rawSwapInputError && rawSwapInputError.endsWith('balance')
+    // V4 chain: the V4 source knows its own blockers (ETH side, no pool, the
+    // pool's revert reason, balance against the quoted spend); what is left of
+    // the shared checks is the recipient.
+    if (onV4) return v4.inputError ?? (isBalanceError ? undefined : rawSwapInputError)
     if (rawSwapInputError && !isBalanceError) return rawSwapInputError
 
     if (v2AmountOutExceedsReserve && best?.source === 'brownfi-v2') {
@@ -386,13 +412,14 @@ function SwapForm() {
     // afford it — or the no-route reason wasn't a pool cap/liquidity case).
     if (rawSwapInputError) return rawSwapInputError
     return undefined
-  }, [rawSwapInputError, v2AmountOutExceedsReserve, best, nativePoolLiquidityInsufficient, nativePoolMaxExceeded])
+  }, [rawSwapInputError, v2AmountOutExceedsReserve, best, nativePoolLiquidityInsufficient, nativePoolMaxExceeded, onV4, v4.inputError])
   const isValid = !swapInputError
   // User manually picked a specific aggregator, but orchestration fell back
   // to native (the chosen aggregator returned no route for this pair on
   // this chain). Surface this so the user understands why their selection
   // isn't being honored.
   const aggregatorFallbackNotice =
+    !onV4 &&
     selectedAggregator !== 'auto' &&
     selectedAggregator !== 'native' &&
     !isBrownFiSource(selectedAggregator) &&
@@ -522,10 +549,11 @@ function SwapForm() {
   useEffect(() => {
     if (!pendingQuote) return
     if (bestLoading || loadingExactIn || loadingExactOut) return
-    const delay = nativeCycleDone ? GRACE_AFTER_NATIVE : GRACE_NO_NATIVE
+    // V4 has a single source and nothing slower to wait for.
+    const delay = onV4 ? 0 : nativeCycleDone ? GRACE_AFTER_NATIVE : GRACE_NO_NATIVE
     const t = setTimeout(() => setPendingQuote(false), delay)
     return () => clearTimeout(t)
-  }, [pendingQuote, bestLoading, loadingExactIn, loadingExactOut, nativeCycleDone])
+  }, [pendingQuote, bestLoading, loadingExactIn, loadingExactOut, nativeCycleDone, onV4])
 
   // `fingerprintIsStale` covers the first-render window; `pendingQuote`
   // covers the post-loading grace; the source flags cover everything in
@@ -545,12 +573,14 @@ function SwapForm() {
     activeNativeTrade,
     allowedSlippage,
   )
+  // A V4 route approves the same way as an aggregator's: to its own router
+  // (the V4 Router), for what the swap can pull at most.
   const [aggregatorApproval, aggregatorApproveCallback] = useApproveCallback(
-    parsedAmounts[Field.INPUT],
-    isAggregatorRoute ? activeBest?.aggregatorQuote?.routerAddress : undefined,
+    v4Route ? v4Route.maxSpend : parsedAmounts[Field.INPUT],
+    v4Route ? v4Route.router : isAggregatorRoute ? activeBest?.aggregatorQuote?.routerAddress : undefined,
   )
-  const approval = isAggregatorRoute ? aggregatorApproval : nativeApproval
-  const approveCallback = isAggregatorRoute ? aggregatorApproveCallback : nativeApproveCallback
+  const approval = isAggregatorRoute || v4Route ? aggregatorApproval : nativeApproval
+  const approveCallback = isAggregatorRoute || v4Route ? aggregatorApproveCallback : nativeApproveCallback
 
   // check if user has gone through approval process, used to show two step buttons, reset on token change
   const [approvalSubmitted, setApprovalSubmitted] = useState<boolean>(false)
@@ -581,8 +611,19 @@ function SwapForm() {
     allowedSlippage,
     deadline ? deadline.toNumber() : Math.floor(Date.now() / 1000) + 600,
   )
-  const swapCallback = isAggregatorRoute ? aggregatorCallback : nativeSwapCallback
-  const swapCallbackError = isAggregatorRoute ? aggregatorCallbackError : nativeSwapCallbackError
+  // BrownFi V4 swap callback. Inert unless the active route is `brownfi-v4`.
+  const { callback: v4SwapCallback, error: v4SwapCallbackError } = useV4SwapCallback(
+    activeBest,
+    deadline,
+    recipient === null ? account : recipientAddress,
+  )
+  const swapCallback = v4Route ? v4SwapCallback : isAggregatorRoute ? aggregatorCallback : nativeSwapCallback
+  const swapCallbackError = v4Route
+    ? // The V4 Router pulls the input token: no swap until the allowance is known.
+      v4SwapCallbackError ?? (approval === ApprovalState.UNKNOWN ? 'Checking allowance' : null)
+    : isAggregatorRoute
+    ? aggregatorCallbackError
+    : nativeSwapCallbackError
 
   // Price impact derives from BrownFi's V2 trade. When the chosen route is
   // an aggregator (Kyber), V2's impact is irrelevant to the actual swap —
@@ -652,7 +693,12 @@ function SwapForm() {
   // route — we only compute impact for BrownFi V2) treat as severity 0
   // rather than letting warningSeverity's undefined-handling default to
   // 4 ("Price Impact Too High") and block the swap.
-  const priceImpactSeverity = priceImpactWithoutFee ? warningSeverity(priceImpactWithoutFee) : 0
+  // V4 measures impact against the oracle price (fee included) on the same scale.
+  const priceImpactSeverity = v4Route
+    ? v4ImpactSeverity(v4Route.priceImpact)
+    : priceImpactWithoutFee
+    ? warningSeverity(priceImpactWithoutFee)
+    : 0
 
   // show approve flow when: no error on inputs, not approved or pending, or approved in current session
   // never show if price impact is above threshold in non expert mode
@@ -780,7 +826,9 @@ function SwapForm() {
               onUserInput={handleTypeOutput}
               loading={
                 loadingExactIn ||
-                bestLoading ||
+                // Aggregators quote exact-in only; V4 also quotes exact-out, where
+                // this field is the typed one and must not pulse.
+                (bestLoading && independentField === Field.INPUT) ||
                 (independentField === Field.INPUT && (fingerprintIsStale || pendingQuote))
               }
               label={'Your Receive'}
@@ -847,7 +895,7 @@ function SwapForm() {
                   reflect what's actually being signed, so derive the
                   ratio from activeBest's amountOut + the user's input
                   amount. Hide while loading either way. */}
-              {!isLoadingOrStale && isAggregatorRoute && activeBest && parsedAmounts[Field.INPUT] ? (
+              {!isLoadingOrStale && (isAggregatorRoute || v4Route) && activeBest && parsedAmounts[Field.INPUT] ? (
                 <RowBetween align="center">
                   <Text fontWeight={500} fontSize={14} color={theme.text2}>
                     Price
@@ -913,7 +961,9 @@ function SwapForm() {
               an LP fee — so we render only Minimum received from the
               activeBest snapshot. Hidden during loading either way. */}
           {!swapIsUnsupported && !isLoadingOrStale && (
-            isAggregatorRoute && activeBest ? (
+            v4Route ? (
+              <V4SwapDetails route={activeBest} />
+            ) : isAggregatorRoute && activeBest ? (
               <AggregatorDetails
                 amountOutMin={activeBest.amountOutMin}
                 outputDecimals={currencies[Field.OUTPUT] instanceof Token ? (currencies[Field.OUTPUT] as Token).decimals : 18}

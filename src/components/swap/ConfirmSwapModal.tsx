@@ -13,6 +13,7 @@ import { getTokenSymbol } from 'utils'
 import type { UnifiedRoute } from 'hooks/useBestSwapRoute'
 import { isBrownFiSource } from 'services/aggregators/types'
 import { getKyberFeeConfig } from 'services/aggregators/kyber/adapter'
+import { V4SwapModalFooter, V4SwapModalHeader } from './V4SwapDetails'
 
 function formatBigByDecimals(rawBig: { toString(): string }, currency: Currency | undefined): string {
   const decimals = currency instanceof Token ? currency.decimals : 18
@@ -73,6 +74,9 @@ export default function ConfirmSwapModal({
 }) {
   const { chainId } = useActiveWeb3React()
   const isAggregator = !!bestRoute && !isBrownFiSource(bestRoute.source)
+  // BrownFi V4: a Router quote instead of an SDK Trade, shown in the trade layout.
+  const v4Route = bestRoute?.v4 ? bestRoute : undefined
+  const v4 = v4Route?.v4
   const showAcceptChanges = useMemo(
     () => Boolean(trade && originalTrade && tradeMeaningfullyDiffers(trade, originalTrade)),
     [originalTrade, trade],
@@ -171,6 +175,7 @@ export default function ConfirmSwapModal({
 
   const modalHeader = useCallback(() => {
     if (isAggregator) return aggregatorHeader()
+    if (v4Route) return <V4SwapModalHeader route={v4Route} recipient={recipient} />
     return trade ? (
       <SwapModalHeader
         trade={trade}
@@ -180,10 +185,11 @@ export default function ConfirmSwapModal({
         onAcceptChanges={onAcceptChanges}
       />
     ) : null
-  }, [isAggregator, aggregatorHeader, allowedSlippage, onAcceptChanges, recipient, showAcceptChanges, trade])
+  }, [isAggregator, aggregatorHeader, v4Route, allowedSlippage, onAcceptChanges, recipient, showAcceptChanges, trade])
 
   const modalBottom = useCallback(() => {
     if (isAggregator) return aggregatorFooter()
+    if (v4Route) return <V4SwapModalFooter route={v4Route} onConfirm={onConfirm} swapErrorMessage={swapErrorMessage} />
     return trade ? (
       <SwapModalFooter
         onConfirm={onConfirm}
@@ -193,12 +199,19 @@ export default function ConfirmSwapModal({
         allowedSlippage={allowedSlippage}
       />
     ) : null
-  }, [isAggregator, aggregatorFooter, allowedSlippage, onConfirm, showAcceptChanges, swapErrorMessage, trade])
+  }, [isAggregator, aggregatorFooter, v4Route, allowedSlippage, onConfirm, showAcceptChanges, swapErrorMessage, trade])
 
   // text to show while loading. Use aggregator amounts when an aggregator
   // route wins; otherwise fall back to native trade.
+  const v4Amounts = v4
+    ? `${v4.inputAmount.toSignificant(6)} ${getTokenSymbol(v4.inputAmount.token, chainId)} for ${v4.outputAmount.toSignificant(
+        6,
+      )} ${getTokenSymbol(v4.outputAmount.token, chainId)}`
+    : ''
   const pendingText = isAggregator
     ? `Swapping ${inputDisplay} ${inputSymbol} for ${aggregatorOutputDisplay} ${outputSymbol}`
+    : v4
+    ? `Swapping ${v4Amounts}`
     : `Swapping ${trade?.inputAmount?.toSignificant(6)} ${getTokenSymbol(
         trade?.inputAmount?.currency,
         chainId,
@@ -208,6 +221,8 @@ export default function ConfirmSwapModal({
   // they just signed without scrolling the explorer page.
   const submittedText = isAggregator
     ? `Swapped ${inputDisplay} ${inputSymbol} for ${aggregatorOutputDisplay} ${outputSymbol}`
+    : v4
+    ? `Swapped ${v4Amounts}`
     : `Swapped ${trade?.inputAmount?.toSignificant(6)} ${getTokenSymbol(
         trade?.inputAmount?.currency,
         chainId,
@@ -237,7 +252,7 @@ export default function ConfirmSwapModal({
       content={confirmationContent}
       pendingText={pendingText}
       submittedText={submittedText}
-      currencyToAdd={isAggregator ? outputCurrency : trade?.outputAmount?.currency}
+      currencyToAdd={isAggregator ? outputCurrency : v4 ? v4.outputAmount.token : trade?.outputAmount?.currency}
     />
   )
 }
