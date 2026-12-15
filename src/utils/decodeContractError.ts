@@ -1,3 +1,4 @@
+import { describeV4Error, v4ErrorLabel } from 'lib/sdk/v4/errors'
 import { isUserRejection } from './zapErrors'
 
 /**
@@ -540,6 +541,8 @@ export function decodeContractErrorLabel(input: unknown): string | undefined {
   // Error(string) selector carries its message in the data — handle via the
   // string path below, not the selector registry.
   if (selector && selector !== '0x08c379a0' && ERROR_REGISTRY[selector]) return ERROR_REGISTRY[selector].label
+  const v4Label = v4ErrorLabel(input)
+  if (v4Label) return v4Label
   const reason = extractStringReason(input)
   if (reason) {
     const friendly = STRING_REVERT_REGISTRY[reason]
@@ -592,6 +595,12 @@ export function decodeContractError(err: unknown, fallback = 'Transaction failed
     const entry = ERROR_REGISTRY[selector]
     return `${entry.label}. ${entry.hint}`
   }
+
+  // BrownFi V4 custom errors (Router / Core / oracle), including a hook revert that
+  // the Uniswap v4 PoolManager wrapped as WrappedError. Checked after the registry
+  // above so every selector the V2/V3 screens already map keeps its message.
+  const v4 = describeV4Error(err)
+  if (v4) return v4
 
   // String-revert path: `require(cond, "BrownFiV3: ...")` surfaces either as
   // ethers `error.reason`, viem's decoded args, or raw Error(string) data —

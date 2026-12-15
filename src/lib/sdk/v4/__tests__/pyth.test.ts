@@ -74,7 +74,7 @@ describe('update fee = the Router call msg.value', () => {
   it('fetchV4PythUpdate pairs the payload with its fee', async () => {
     const client = { readContract: vi.fn().mockResolvedValue(7n) }
     const update = await fetchV4PythUpdate(client as never, op, FEEDS, respond({ binary: { data: ['aa11'] } }))
-    expect(update).toEqual({ updateData: ['0xaa11'], fee: 7n, feedIds: FEEDS })
+    expect(update).toEqual({ updateData: ['0xaa11'], fee: 7n, feedIds: FEEDS, prices: {} })
   })
 
   it('fetchV4PoolPythUpdate takes the feeds from the pool oracle descriptor', async () => {
@@ -86,7 +86,7 @@ describe('update fee = the Router call msg.value', () => {
     }
     const fetcher = respond({ binary: { data: ['aa11', 'bb22'] } })
     const update = await fetchV4PoolPythUpdate(client as never, op, `0x${'c3'.repeat(32)}`, fetcher)
-    expect(update).toEqual({ updateData: ['0xaa11', '0xbb22'], fee: 3n, feedIds: FEEDS })
+    expect(update).toEqual({ updateData: ['0xaa11', '0xbb22'], fee: 3n, feedIds: FEEDS, prices: {} })
   })
 })
 

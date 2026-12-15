@@ -99,6 +99,28 @@ export function v4OracleFeeds(config: V4OracleConfig): V4OracleFeeds {
   return { feedIds: [...feedIds], maxPriceAge: ages.length ? Math.min(...ages) : 0, ammSources }
 }
 
+/** Feed modes of BFV4Oracle: 1 = primary feed prices base in quote, 2 = primary feed prices base in USD. */
+export const V4_FEED_MODE = { PAIR: 1, USD: 2 } as const
+
+/**
+ * USD prices of a pool's base and quote token, from its first price-feed source and
+ * a feed-id → price map (pyth.ts parseV4PythPrices). Display only (TVL, position
+ * value, price impact) — the contracts compute their own reference price.
+ * A side is undefined when its feed is missing from `prices`.
+ */
+export function v4PoolUsdPrices(
+  config: V4OracleConfig,
+  prices: Record<string, number>,
+): { baseUsd: number | undefined; quoteUsd: number | undefined } {
+  const source = config.sources.find((s) => s.class === V4_SOURCE_CLASS.FEED)
+  if (!source) return { baseUsd: undefined, quoteUsd: undefined }
+  const primary = prices[source.feed.primaryRef.toLowerCase()]
+  const quoteUsd = source.feed.quoteUsdRef !== ZERO_REF ? prices[source.feed.quoteUsdRef.toLowerCase()] : undefined
+  if (source.feed.mode === V4_FEED_MODE.USD) return { baseUsd: primary, quoteUsd }
+  // PAIR mode: primary is base priced in quote.
+  return { baseUsd: primary !== undefined && quoteUsd !== undefined ? primary * quoteUsd : undefined, quoteUsd }
+}
+
 const descriptorCache = new Map<string, Promise<V4OracleConfig>>()
 
 /** Read and decode the descriptor for an oracleId. Cached per (chain, config, id); failures are not cached. */
