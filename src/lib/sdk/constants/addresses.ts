@@ -393,3 +393,14 @@ export const RPC_FALLBACKS: Record<number, string[]> = {
     'https://optimism.drpc.org',
   ],
 }
+
+// LOCAL DEVELOPMENT ONLY — point one chain's reads at a local fork (e.g. the Anvil
+// OP fork of scripts/v4-fork.mjs): VITE_RPC_OVERRIDE_CHAIN=10 VITE_RPC_OVERRIDE_URL=http://127.0.0.1:8547.
+// `import.meta.env.DEV` is false in every production build, so this block is
+// compiled out there and the RPC lists above are what ships.
+if (import.meta.env.DEV && import.meta.env.VITE_RPC_OVERRIDE_URL && import.meta.env.VITE_RPC_OVERRIDE_CHAIN) {
+  const overrideChain = Number(import.meta.env.VITE_RPC_OVERRIDE_CHAIN)
+  const overrideUrl = String(import.meta.env.VITE_RPC_OVERRIDE_URL)
+  RPC_URLS[overrideChain] = overrideUrl
+  RPC_FALLBACKS[overrideChain] = [overrideUrl]
+}

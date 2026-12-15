@@ -55,6 +55,29 @@ npm run build
 npm run test
 ```
 
+### BrownFi V4 end-to-end (OP Mainnet fork)
+
+V4 (OP Mainnet, beta only) has an opt-in end-to-end test that never touches real
+OP Mainnet state. It creates the private WETH/USDC pool as the curator, then runs
+the app's own SDK modules (`src/lib/sdk/v4`) through discover → quote → swap exact
+in / exact out → preview + add liquidity → claim fees → remove liquidity, checking
+every balance change. Signed Pyth prices come from the BE proxy.
+
+```bash
+# On an Anvil fork (needs Foundry). --keep leaves the fork up for the dev server
+# and prints how to point the app and a wallet at it.
+node scripts/v4-fork.mjs [--keep] [--rpc https://mainnet.optimism.io] [--port 8547]
+
+# Without a local node: the same flow through eth_simulateV1 on a real OP RPC,
+# pinned to one block. Nothing is broadcast.
+V4_SIM=1 npx vitest run src/lib/sdk/v4/__tests__/fork.e2e.test.ts --reporter=verbose --silent=false
+```
+
+To click through the app against a running fork, start the dev server with
+`VITE_RPC_OVERRIDE_CHAIN=10 VITE_RPC_OVERRIDE_URL=http://127.0.0.1:8547 npm run dev`.
+The override is read by the dev server only — production builds ignore it — and
+must not be written to `.env`.
+
 ### Lint
 
 ```bash
