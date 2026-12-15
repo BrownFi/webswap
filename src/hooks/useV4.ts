@@ -5,12 +5,23 @@
  * quotes from an eth_call simulation of the Router. Every hook is disabled (and
  * returns no data) on a chain without a V4 deployment.
  */
+import { useCallback, useMemo } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import type { Address, Hex } from 'viem'
+import type { TransactionResponse } from '@ethersproject/providers'
+import { BaseError, isAddressEqual, type Address, type Hex } from 'viem'
+import { useActiveWeb3React } from 'hooks'
+import { useTransactionAdder } from 'state/transactions/hooks'
 import { createReadClient } from 'lib/sdk/rpc'
 import {
   V4RevertError,
+  decodeV4Revert,
+  fetchV4Claimable,
+  fetchV4DepositAccess,
   fetchV4MaxExactOut,
+  fetchV4OracleConfig,
+  lpTokenAbi,
+  previewV4AddLiquidity,
+  v4PoolUsdPrices,
   fetchV4PoolPythUpdate,
   fetchV4Pools,
   getV4Deployment,
@@ -20,6 +31,7 @@ import {
   type V4Deployment,
   type V4Pool,
   type V4PythUpdate,
+  type V4TxRequest,
 } from 'lib/sdk/v4'
 
 const keys = {
@@ -81,6 +93,8 @@ export interface V4Quote {
   zeroForOne: boolean
   tokenIn: Address
   tokenOut: Address
+  /** True when the trader pays the pool's base token. */
+  baseIn: boolean
   amountIn: bigint
   amountOut: bigint
   /** The prices the quote ran against. Send the same payload (and `fee` as msg.value) with the swap. */
@@ -144,4 +158,191 @@ export function useV4MaxExactOut({ chainId, pool, tokenIn }: Omit<UseV4QuoteArgs
     staleTime: PYTH_UPDATE_STALE_MS,
     retry: retryUnlessReverted,
   })
+}
+
+/** The pool with this id, from the cached pool list. */
+export function useV4Pool(chainId: number | undefined, id: string | undefined) {
+  const query = useV4Pools(chainId)
+  const pool = useMemo(
+    () => (id ? query.data?.find((p) => p.id.toLowerCase() === id.toLowerCase()) : undefined),
+    [query.data, id],
+  )
+  return { pool, isLoading: query.isLoading, isError: query.isError, refetch: query.refetch }
+}
+
+/**
+ * Pick the pool for a token pair (either order). A pair can have several pools
+ * (one per tick spacing); the seeded one with the deepest base reserve wins.
+ */
+export function pickV4Pool(pools: readonly V4Pool[] | undefined, tokenA?: string, tokenB?: string): V4Pool | undefined {
+  if (!pools || !tokenA || !tokenB) return undefined
+  const a = tokenA as Address
+  const b = tokenB as Address
+  return pools
+    .filter(
+      (p) =>
+        p.seeded &&
+        ((isAddressEqual(p.base, a) && isAddressEqual(p.quote, b)) || (isAddressEqual(p.base, b) && isAddressEqual(p.quote, a))),
+    )
+    .sort((x, y) => (x.reserveBase === y.reserveBase ? 0 : x.reserveBase > y.reserveBase ? -1 : 1))[0]
+}
+
+/** The V4 pool that trades tokenA against tokenB, if one exists. */
+export function useV4PoolForTokens(chainId: number | undefined, tokenA?: string, tokenB?: string) {
+  const query = useV4Pools(chainId)
+  const pool = useMemo(() => pickV4Pool(query.data, tokenA, tokenB), [query.data, tokenA, tokenB])
+  return { pool, isLoading: query.isLoading, isError: query.isError }
+}
+
+/**
+ * USD prices of a pool's two tokens, from the BE price proxy (the same response
+ * that carries the signed update). Display only: TVL, position value, price impact.
+ */
+export function useV4UsdPrices(chainId: number | undefined, pool: Pick<V4Pool, 'oracleId'> | undefined) {
+  const deployment = getV4Deployment(chainId)
+  const oracleId = pool?.oracleId
+  const { data: config } = useQuery({
+    queryKey: ['v4', 'oracleConfig', chainId, oracleId],
+    queryFn: () => fetchV4OracleConfig(createReadClient(deployment!.chainId), deployment!, oracleId!),
+    enabled: !!deployment && !!oracleId,
+    staleTime: Infinity,
+  })
+  const { data: update } = useQuery<V4PythUpdate>({
+    queryKey: keys.pythUpdate(chainId, oracleId),
+    queryFn: () => pythUpdateQuery(deployment!, oracleId!).queryFn(),
+    enabled: !!deployment && !!oracleId,
+    staleTime: PYTH_UPDATE_STALE_MS,
+    refetchInterval: 30_000,
+  })
+  return useMemo(() => {
+    if (!config || !update) return { baseUsd: undefined, quoteUsd: undefined }
+    return v4PoolUsdPrices(config, update.prices)
+  }, [config, update])
+}
+
+export interface V4Position {
+  /** LP token balance (pool shares). */
+  shares: bigint
+  /** LP fees waiting in Core.claimFees. */
+  claimableBase: bigint
+  claimableQuote: bigint
+}
+
+/** The account's LP balance and claimable fees on one pool. */
+export function useV4Position(chainId: number | undefined, pool: Pick<V4Pool, 'id' | 'lpToken'> | undefined, account?: string | null) {
+  const deployment = getV4Deployment(chainId)
+  return useQuery<V4Position>({
+    queryKey: ['v4', 'position', chainId, pool?.id, account],
+    queryFn: async () => {
+      const client = createReadClient(deployment!.chainId)
+      const [shares, claimable] = await Promise.all([
+        client.readContract({ address: pool!.lpToken, abi: lpTokenAbi, functionName: 'balanceOf', args: [account as Address] }),
+        fetchV4Claimable(client, deployment!, pool!.id, account as Address),
+      ])
+      return { shares, claimableBase: claimable.baseFee, claimableQuote: claimable.quoteFee }
+    },
+    enabled: !!deployment && !!pool && !!account,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+  })
+}
+
+/** Whether the account (and the Router) may deposit into the pool — see lib/sdk/v4/access.ts. */
+export function useV4DepositAccess(chainId: number | undefined, poolId: Hex | undefined, account?: string | null) {
+  const deployment = getV4Deployment(chainId)
+  return useQuery({
+    queryKey: ['v4', 'depositAccess', chainId, poolId, account ?? null],
+    queryFn: () =>
+      fetchV4DepositAccess(createReadClient(deployment!.chainId), deployment!, poolId!, (account as Address) || undefined),
+    enabled: !!deployment && !!poolId,
+    staleTime: 30_000,
+  })
+}
+
+export interface V4AddPreview {
+  baseIn: bigint
+  quoteIn: bigint
+  shares: bigint
+  /** The prices the preview ran against; send the same payload with the deposit. */
+  update: V4PythUpdate
+}
+
+/** Lens.previewAddLiquidity after a simulated price update: what a deposit of up to (maxBase, maxQuote) takes and mints. */
+export function useV4AddPreview(args: {
+  chainId: number | undefined
+  pool: Pick<V4Pool, 'id' | 'oracleId'> | undefined
+  maxBase: bigint | undefined
+  maxQuote: bigint | undefined
+}) {
+  const { chainId, pool, maxBase, maxQuote } = args
+  const deployment = getV4Deployment(chainId)
+  const queryClient = useQueryClient()
+  return useQuery<V4AddPreview>({
+    queryKey: ['v4', 'addPreview', chainId, pool?.id, maxBase?.toString(), maxQuote?.toString()],
+    queryFn: async () => {
+      const update = await fetchV4PythUpdateCached(queryClient, deployment!, pool!.oracleId)
+      const preview = await previewV4AddLiquidity(createReadClient(deployment!.chainId), deployment!, {
+        poolId: pool!.id,
+        maxBase: maxBase!,
+        maxQuote: maxQuote!,
+        update,
+      })
+      return { ...preview, update }
+    },
+    enabled: !!deployment && !!pool && maxBase !== undefined && maxQuote !== undefined && (maxBase > 0n || maxQuote > 0n),
+    staleTime: PYTH_UPDATE_STALE_MS,
+    refetchInterval: 15_000,
+    retry: retryUnlessReverted,
+  })
+}
+
+const GAS_MARGIN_BPS = 2_000n
+
+/**
+ * Dry-run a V4 transaction from `account` and size its gas. A revert is thrown as a
+ * V4RevertError carrying the contract's custom error, so the caller can show the
+ * real reason BEFORE the wallet opens instead of a failed transaction after.
+ */
+export async function preflightV4Tx(chainId: number, account: Address, tx: V4TxRequest): Promise<bigint> {
+  const client = createReadClient(chainId)
+  try {
+    const gas = await client.estimateGas({ account, to: tx.to, data: tx.data, value: tx.value })
+    return gas + (gas * GAS_MARGIN_BPS) / 10_000n
+  } catch (error) {
+    if (error instanceof BaseError) {
+      const carrier = error.walk((e) => typeof (e as { data?: unknown })?.data === 'string') as { data?: Hex } | null
+      if (carrier?.data) throw new V4RevertError(decodeV4Revert(carrier.data), carrier.data, error)
+    }
+    throw error
+  }
+}
+
+/**
+ * Send a V4 transaction built by lib/sdk/v4/tx.ts with the connected wallet:
+ * preflight (revert reason + gas), sign, record it in the transaction list, and
+ * refresh every V4 query once it is mined. Resolves with the transaction hash.
+ */
+export function useV4SendTransaction() {
+  const { account, chainId, library } = useActiveWeb3React()
+  const addTransaction = useTransactionAdder()
+  const queryClient = useQueryClient()
+  return useCallback(
+    async (tx: V4TxRequest, summary: string): Promise<string> => {
+      if (!account || !library) throw new Error('Connect a wallet first.')
+      const gasLimit = await preflightV4Tx(chainId, account as Address, tx)
+      const response: TransactionResponse = await library.getSigner(account).sendTransaction({
+        to: tx.to,
+        data: tx.data,
+        value: `0x${tx.value.toString(16)}`,
+        gasLimit: `0x${gasLimit.toString(16)}`,
+      })
+      addTransaction(response, { summary })
+      response
+        .wait()
+        .catch(() => undefined)
+        .finally(() => queryClient.invalidateQueries({ queryKey: ['v4'] }))
+      return response.hash
+    },
+    [account, chainId, library, addTransaction, queryClient],
+  )
 }

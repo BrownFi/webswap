@@ -31,6 +31,8 @@ const Portfolio = lazy(() => import('./Portfolio'))
 const Dashboard = lazy(() => import('./Dashboard'))
 const Settings = lazy(() => import('./Admin'))
 const ClmmApp = lazy(() => import('@clmm/ClmmApp'))
+// V4 screens (OP Mainnet). Lazy, so chains without V4 never download them.
+const V4Swap = lazy(() => import('./V4/Swap'))
 
 const BodyWrapper = styled.div<{ $clmm?: boolean }>`
   display: flex;
@@ -102,7 +104,7 @@ export default function App() {
               path="/swap"
               element={
                 <RouteErrorBoundary>
-                  <V4Gate>
+                  <V4Gate v4={<V4Swap />}>
                     <Swap />
                   </V4Gate>
                 </RouteErrorBoundary>
