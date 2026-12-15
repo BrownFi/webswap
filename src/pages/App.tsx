@@ -21,6 +21,7 @@ const Swap = lazy(() => import('./Swap'))
 import { OpenClaimAddressModalAndRedirectToSwap, RedirectPathToSwapOnly, RedirectToSwap } from './Swap/redirects'
 import StaticScreen from 'containers/StaticScreen'
 import { V4Gate } from './V4/V4Gate'
+import { UrlChainSync } from 'components/UrlChainSync'
 
 const Pool = lazy(() => import('./Pool'))
 const PoolFinder = lazy(() => import('./PoolFinder'))
@@ -31,12 +32,6 @@ const Portfolio = lazy(() => import('./Portfolio'))
 const Dashboard = lazy(() => import('./Dashboard'))
 const Settings = lazy(() => import('./Admin'))
 const ClmmApp = lazy(() => import('@clmm/ClmmApp'))
-// V4 screens (OP Mainnet). Lazy, so chains without V4 never download them.
-const V4Swap = lazy(() => import('./V4/Swap'))
-const V4Pools = lazy(() => import('./V4/Pools'))
-const V4PoolDetail = lazy(() => import('./V4/PoolDetail'))
-const V4AddLiquidity = lazy(() => import('./V4/AddLiquidity'))
-const V4RemoveLiquidity = lazy(() => import('./V4/RemoveLiquidity'))
 
 const BodyWrapper = styled.div<{ $clmm?: boolean }>`
   display: flex;
@@ -108,9 +103,9 @@ export default function App() {
               path="/swap"
               element={
                 <RouteErrorBoundary>
-                  <V4Gate v4={<V4Swap />}>
+                  <UrlChainSync>
                     <Swap />
-                  </V4Gate>
+                  </UrlChainSync>
                 </RouteErrorBoundary>
               }
             />
@@ -131,9 +126,7 @@ export default function App() {
               path="/pool"
               element={
                 <RouteErrorBoundary>
-                  <V4Gate v4={<V4Pools />}>
-                    <Pool />
-                  </V4Gate>
+                  <Pool />
                 </RouteErrorBoundary>
               }
             />
@@ -165,9 +158,7 @@ export default function App() {
               path="/pool/:chainId/:pairAddress"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <V4Gate v4={<V4PoolDetail />}>
-                    <PoolDetail />
-                  </V4Gate>
+                  <PoolDetail />
                 </RouteErrorBoundary>
               }
             />
@@ -176,27 +167,27 @@ export default function App() {
               path="/add"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <V4Gate v4={<V4AddLiquidity />}>
+                  <UrlChainSync>
                     <AddLiquidity />
-                  </V4Gate>
+                  </UrlChainSync>
                 </RouteErrorBoundary>
               }
             />
             <Route
               path="/add/:currencyIdA"
               element={
-                <V4Gate v4={<V4AddLiquidity />}>
+                <UrlChainSync>
                   <RedirectOldAddLiquidityPathStructure />
-                </V4Gate>
+                </UrlChainSync>
               }
             />
             <Route
               path="/add/:currencyIdA/:currencyIdB"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <V4Gate v4={<V4AddLiquidity />}>
+                  <UrlChainSync>
                     <RedirectDuplicateTokenIds />
-                  </V4Gate>
+                  </UrlChainSync>
                 </RouteErrorBoundary>
               }
             />
@@ -205,9 +196,9 @@ export default function App() {
               path="/remove/:currencyIdA/:currencyIdB"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <V4Gate v4={<V4RemoveLiquidity />}>
+                  <UrlChainSync>
                     <RemoveLiquidity />
-                  </V4Gate>
+                  </UrlChainSync>
                 </RouteErrorBoundary>
               }
             />
