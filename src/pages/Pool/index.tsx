@@ -24,7 +24,9 @@ import { fetchProtocolStats, ProtocolStats } from 'services/protocolStatsService
 import { getCompetitor, competitorLookupKey, CompetitorPairData } from 'services/competitors'
 import { usePairs } from 'data/Reserves'
 import { useV3PoolsOnChain } from 'hooks/useV3PoolsOnChain'
-import { v3UseIndexer as v3UseIndexerFn, isV3Like } from 'lib/sdk/constants/addresses'
+import { v3UseIndexer as v3UseIndexerFn, isV3Like, isV4 } from 'lib/sdk/constants/addresses'
+import { useV4PairStatsList } from 'hooks/useV4PairStats'
+import { v4PairFromStats } from 'utils/v4PairStats'
 import { useDefaultTokens } from 'state/lists/hooks'
 import { Modal } from 'components/Modal'
 import { EmptyProposals, IndexerModalContent, PageWrapper, TitleRow } from './styleds'
@@ -164,6 +166,15 @@ export default function Pool() {
     isV3Like(version) && !v3UseIndexer,
   )
 
+  // BrownFi V4 (OP Mainnet) has no indexer: its pools are read on-chain and adapted
+  // to the same PairStats rows (hooks/useV4PairStats), so the list below — header,
+  // columns, rows — is the V3 one. `v3Layout` = the V3 column set, shared by V4.
+  const v4 = isV4(version)
+  const v3Layout = isV3Like(version) || v4
+  const { data: v4Pools, isLoading: isLoadingV4 } = useV4PairStatsList(chainId, v4)
+  // The list has a data source: the indexer, or (V4) the chain itself.
+  const hasPoolSource = enableGraphQL || v4
+
   // V3 indexer ships `feeSplit` / `kB` (not `protocolFee` / `k`). Alias them
   // client-side so downstream code (PositionCard, devStats, etc.) stays
   // version-agnostic. Extra V3 fields pass through unchanged.
@@ -223,8 +234,11 @@ export default function Pool() {
 
   const sortedPairs = useMemo(() => {
     // V2 → indexer. V3 → indexer or on-chain depending on v3UseIndexer.
-    const raw: PairStats[] =
-      isV3Like(version) && !v3UseIndexer ? (onChainV3Pools ?? []) : (data?.pairs ?? [])
+    const raw: PairStats[] = v4
+      ? (v4Pools ?? [])
+      : isV3Like(version) && !v3UseIndexer
+      ? (onChainV3Pools ?? [])
+      : (data?.pairs ?? [])
     const normalized: PairStats[] = isV3Like(version)
       ? raw.map((p: any) => ({
           ...p,
@@ -245,7 +259,7 @@ export default function Pool() {
       return Number((p as any)[sortKey]) || 0
     }
     return normalized.slice().sort((a, b) => (valueOf(b) - valueOf(a)) * dir)
-  }, [data?.pairs, onChainV3Pools, version, sortKey, sortDir, bgtAprByAddr])
+  }, [data?.pairs, onChainV3Pools, v4Pools, v4, version, sortKey, sortDir, bgtAprByAddr])
 
   const blocklist = useMemo(
     () =>
@@ -299,7 +313,7 @@ export default function Pool() {
     })
   }, [filteredPairs, searchQuery])
 
-  const shouldUseGraphQL = enableGraphQL && filteredPairs.length > 0
+  const shouldUseGraphQL = hasPoolSource && filteredPairs.length > 0
   const [showIndexerModal, setShowIndexerModal] = useState(false)
 
   // Key the "indexer syncing" banner off the indexer's OWN reported sync head
@@ -382,7 +396,15 @@ export default function Pool() {
             </TitleRow>
 
             {/* Stats bar */}
-            <PoolStatsBar stats={protocolStats} isLoading={isLoadingStats} />
+            {/* V4: the protocol stats come from the V2/V3 indexers and do not include
+                V4 pools, so on a V4 chain the bar shows what the chain itself can
+                tell (TVL of the pools listed below) and "-" for the rest. */}
+            <PoolStatsBar
+              stats={protocolStats}
+              isLoading={v4 ? isLoadingV4 : isLoadingStats}
+              onChainTvl={v4 ? (v4Pools ?? []).reduce((sum, p) => sum + (Number(p.tvl) || 0), 0) : undefined}
+              onChainOnly={v4}
+            />
 
             {/* Search bar */}
             <div className="relative">
@@ -426,7 +448,7 @@ export default function Pool() {
                   <span style={{ flex: 2 }}>Pool</span>
                   <SortHeader label="TVL" active={sortKey === 'tvl'} dir={sortDir} onClick={() => handleSort('tvl')} />
                   <SortHeader label="24h Volume" active={sortKey === 'volumeDay'} dir={sortDir} onClick={() => handleSort('volumeDay')} />
-                  {isV3Like(version) && (
+                  {v3Layout && (
                     <SortHeader label="Annual Return" active={sortKey === 'annualizedReturn'} dir={sortDir} onClick={() => handleSort('annualizedReturn')} />
                   )}
                   {!isMainnet && (
@@ -453,9 +475,9 @@ export default function Pool() {
                   competitorPairMap={competitorPairMap}
                 />
               </>
-            ) : enableGraphQL && (isV3Like(version) && !v3UseIndexer ? isLoadingOnChainV3 : isLoadingPairs) ? (
-              <PairListSkeleton showAnnualizedReturn={isV3Like(version)} showCompetitor={enableCompetitor} competitorName={competitor?.name} />
-            ) : !enableGraphQL ? (
+            ) : hasPoolSource && (v4 ? isLoadingV4 : isV3Like(version) && !v3UseIndexer ? isLoadingOnChainV3 : isLoadingPairs) ? (
+              <PairListSkeleton showAnnualizedReturn={v3Layout} showCompetitor={enableCompetitor} competitorName={competitor?.name} />
+            ) : !hasPoolSource ? (
               <OnChainLiquidityPositions />
             ) : (
               <EmptyProposals>
@@ -474,9 +496,14 @@ export default function Pool() {
 function PoolStatsBar({
   stats: protocolStats,
   isLoading,
+  onChainOnly,
+  onChainTvl,
 }: {
   stats?: ProtocolStats
   isLoading?: boolean
+  /** No indexer behind this chain (V4): only `onChainTvl` is known, every other card shows "-". */
+  onChainOnly?: boolean
+  onChainTvl?: number
 }) {
   const formatValue = (val: number) => {
     const n = Number(val) || 0
@@ -486,14 +513,16 @@ function PoolStatsBar({
     return `$${n.toFixed(0)}`
   }
 
-  const hasData = !!protocolStats
+  const hasData = onChainOnly ? onChainTvl !== undefined && !isLoading : !!protocolStats
+  // Indexer-backed cards: the real number, or "-" where no indexer exists (never a made-up 0).
+  const indexed = (val: number | undefined) => (onChainOnly ? '-' : formatValue(val ?? 0))
 
   const stats = [
-    { label: 'Total Value Locked', value: formatValue(protocolStats?.currentTvl ?? 0), sub: 'Current TVL', subColor: '#978A80' },
-    { label: 'All - Time Volume', value: formatValue(protocolStats?.volumeAllTime ?? 0), sub: 'Since launch', subColor: '#978A80' },
-    { label: '24h Volume', value: formatValue(protocolStats?.volume24h ?? 0), sub: 'Across all pools', subColor: '#978A80' },
-    { label: 'Total Fees', value: formatValue(protocolStats?.feesAllTime ?? 0), sub: 'Since launch', subColor: '#978A80' },
-    { label: '24h Fees', value: formatValue(protocolStats?.fees24h ?? 0), sub: 'Auto-compound', subColor: '#978A80' },
+    { label: 'Total Value Locked', value: formatValue((onChainOnly ? onChainTvl : protocolStats?.currentTvl) ?? 0), sub: 'Current TVL', subColor: '#978A80' },
+    { label: 'All - Time Volume', value: indexed(protocolStats?.volumeAllTime), sub: 'Since launch', subColor: '#978A80' },
+    { label: '24h Volume', value: indexed(protocolStats?.volume24h), sub: 'Across all pools', subColor: '#978A80' },
+    { label: 'Total Fees', value: indexed(protocolStats?.feesAllTime), sub: 'Since launch', subColor: '#978A80' },
+    { label: '24h Fees', value: indexed(protocolStats?.fees24h), sub: 'Auto-compound', subColor: '#978A80' },
   ]
 
   return (
@@ -694,6 +723,16 @@ function MemoizedPairList({
   const pairsWithObjects = useMemo(
     () =>
       pairs.map((item) => {
+        // V4 row: same Pair shape, built by the V4 adapter (real LP token, no CREATE2 address).
+        if (item.v4) {
+          return {
+            pair: v4PairFromStats(item, chainId, (address, symbol) => ({
+              symbol: getTokenMetadataOverride(chainId as ChainId, address)?.symbol ?? symbol,
+              name: getTokenMetadataOverride(chainId as ChainId, address)?.name,
+            })),
+            stats: item,
+          }
+        }
         const { token0, token1 } = item
         const token0Address = checksumAddress(token0!.id as Address)
         const token1Address = checksumAddress(token1!.id as Address)

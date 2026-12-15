@@ -70,6 +70,10 @@ export function getCompetitor(chainId: number): CompetitorConfig | undefined {
       return { name: 'Project X', queryKey: 'projectXPairMap', fetch: fetchProjectXPairMap }
     case ChainId.ARBITRUM_MAINNET:
       return { name: 'Uniswap', queryKey: 'uniswapPairMap', fetch: fetchUniswapPairMap }
+    case ChainId.OP_MAINNET:
+      // BrownFi V4 pools on OP against the top Uniswap V3 pool of the same pair — the
+      // same explore-pools query as Arbitrum, asked for OPTIMISM.
+      return { name: 'Uniswap', queryKey: 'uniswapOptimismPairMap', fetch: () => fetchUniswapPairMap('OPTIMISM') }
     case ChainId.LINEA_MAINNET:
       return { name: 'Etherex', queryKey: 'etherexPairMap', fetch: fetchEtherexPairMap }
     case ChainId.ROBINHOOD_MAINNET:

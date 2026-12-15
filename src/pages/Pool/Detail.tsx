@@ -18,7 +18,11 @@ import { useDevStats } from 'hooks/useDevStats'
 import { useV3PoolOnChain } from 'hooks/useV3PoolsOnChain'
 import { useOracleThresholds } from 'hooks/useOracleThresholds'
 import { useVersion } from 'hooks/useVersion'
-import { v3UseIndexer as v3UseIndexerFn, isV3Like, versionLabel, slugToVersion } from 'lib/sdk/constants/addresses'
+import { v3UseIndexer as v3UseIndexerFn, isV3Like, isV4, versionLabel, slugToVersion } from 'lib/sdk/constants/addresses'
+import { useV4PairStats } from 'hooks/useV4PairStats'
+import { PrivatePoolTag, V4Params, shortenPoolId } from 'components/pool/V4Params'
+import { v4AddPath, v4SwapPath } from 'utils/v4Links'
+import { v4LinkTarget, v4PairFromStats } from 'utils/v4PairStats'
 import { graphqlFetcher } from 'utils/graphql'
 import { PoolBalanceChart } from 'components/pool/PoolBalanceChart'
 import { PoolSpreadChart } from 'components/pool/PoolSpreadChart'
@@ -153,7 +157,14 @@ export default function PoolDetail() {
     isV3Like(version) && !v3UseIndexer,
   )
 
+  // BrownFi V4: the `:pairAddress` segment is the bytes32 PoolId and there is no
+  // indexer — the pool is read on-chain for the chain IN THE URL and adapted to the
+  // same PairStats row, so everything below renders exactly as for a V3 pool.
+  const v4 = isV4(version)
+  const { data: v4Pool, isLoading: isV4Loading } = useV4PairStats(chainId, pairAddress, v4)
+
   const pairRaw = useMemo(() => {
+    if (v4) return v4Pool ?? null
     if (isV3Like(version) && !v3UseIndexer) {
       // V3 on-chain path. Project PairStats onto PairRaw — chart/history
       // fields stay undefined, which downstream components handle.
@@ -164,9 +175,15 @@ export default function PoolDetail() {
     if (!p) return null
     if (!isV3Like(version)) return p
     return { ...p, protocolFee: p.protocolFee ?? p.feeSplit ?? 0, k: p.k ?? p.kB }
-  }, [pairRes, onChainPool, version])
+  }, [pairRes, onChainPool, v4Pool, v4, version])
   const pair = useMemo(() => {
     if (!pairRaw || !chainId) return null
+    if (pairRaw.v4) {
+      return v4PairFromStats(pairRaw, chainId, (address, symbol) => ({
+        symbol: getTokenMetadataOverride(chainId as ChainId, address)?.symbol ?? symbol,
+        name: getTokenMetadataOverride(chainId as ChainId, address)?.name,
+      }))
+    }
     const t0 = pairRaw.token0
     const t1 = pairRaw.token1
     const token0Address = checksumAddress(t0!.id as Address)
@@ -211,9 +228,9 @@ export default function PoolDetail() {
         ← Back to pools
       </Link>
 
-      {(isLoading || (isV3Like(version) && !v3UseIndexer && isOnChainLoading)) && <PoolDetailSkeleton />}
+      {(v4 ? isV4Loading : isLoading || (isV3Like(version) && !v3UseIndexer && isOnChainLoading)) && <PoolDetailSkeleton />}
 
-      {!isLoading && !(isV3Like(version) && !v3UseIndexer && isOnChainLoading) && !pair && (
+      {!(v4 ? isV4Loading : isLoading || (isV3Like(version) && !v3UseIndexer && isOnChainLoading)) && !pair && (
         <div style={{ padding: '80px 0', textAlign: 'center', color: '#978A80', fontFamily: 'Inter' }}>
           Pool not found.
         </div>
@@ -281,6 +298,19 @@ function PoolDetailInner({
   }, [walletChainId, chainId, navigate])
 
   const pairStats: PairStats | undefined = pairRaw as unknown as PairStats | undefined
+  // BrownFi V4 pool (see PoolDetail above). What differs from a V3 pool on this page:
+  // links name the pool by chain + PoolId, the explorer link goes to the Core that
+  // holds the pool, the parameter strip lists V4's own parameters, and the
+  // indexer-only figures (volume, fees, revenue, APR, charts) have no source.
+  const v4 = pairRaw.v4
+  const v3Layout = isV3Like(version) || !!v4
+  const poolExplorerAddress = v4 ? v4.core : pair.liquidityToken.address
+  const poolExplorerLabel = v4 ? `Pool ${shortenPoolId(v4.poolId)}` : `Pair ${shortenAddress(pair.liquidityToken.address)}`
+  const poolExplorerTitle = v4
+    ? `Pool ${v4.poolId} — view the BrownFi V4 Core ${v4.core} on explorer`
+    : `View pair contract ${pair.liquidityToken.address} on explorer`
+  // "--" for a figure only an indexer can know.
+  const indexed = (value: string) => (v4 ? '--' : value)
 
   const { tradingFee, volume24h, feeAPR, bgtAPR, merklCampaignApr } = usePoolStats({
     pair,
@@ -443,16 +473,17 @@ function PoolDetailInner({
               </span>
             )}
             <PoolCapTags chainId={chainId} poolAddress={pair.liquidityToken.address} kB={pairStats?.kB} kQ={pairStats?.kQ} size="sm" />
+            {v4?.isPrivate && <PrivatePoolTag size="sm" />}
             <a
-              href={getEtherscanLink(chainId, pair.liquidityToken.address, 'address')}
+              href={getEtherscanLink(chainId, poolExplorerAddress, 'address')}
               target="_blank"
               rel="noreferrer"
               className="hover:underline inline-flex items-center gap-1 ml-auto"
               style={{ fontFamily: 'Inter', fontSize: '12px', color: '#978A80' }}
-              title={`View pair contract ${pair.liquidityToken.address} on explorer`}
+              title={poolExplorerTitle}
             >
               {/* Address text hidden on mobile — icon-only carries the link */}
-              <span className="hidden sm:inline">Pair {shortenAddress(pair.liquidityToken.address)}</span>
+              <span className="hidden sm:inline">{poolExplorerLabel}</span>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
                 <polyline points="15 3 21 3 21 9" />
@@ -466,6 +497,7 @@ function PoolDetailInner({
               className="flex flex-wrap items-center gap-x-3 gap-y-1"
               style={{ fontFamily: 'Inter', fontSize: '12px', color: '#8A7D66' }}
             >
+              {v4 && <V4Params v4={v4} />}
               {devStats.lambda !== undefined && (
                 <span>Lambda: {formatNumberLambda(devStats.lambda, { maximumFractionDigits: 4 })}</span>
               )}
@@ -484,7 +516,7 @@ function PoolDetailInner({
                 </span>
               )}
               {isV3Like(version) && <V3ExtraParams devStats={devStats} />}
-              {account && (
+              {account && !v4 && (
                 <Settings
                   size="14"
                   className="cursor-pointer"
@@ -555,15 +587,16 @@ function PoolDetailInner({
                 </span>
               )}
               <PoolCapTags chainId={chainId} poolAddress={pair.liquidityToken.address} kB={pairStats?.kB} kQ={pairStats?.kQ} size="md" />
+              {v4?.isPrivate && <PrivatePoolTag size="md" />}
               <a
-                href={getEtherscanLink(chainId, pair.liquidityToken.address, 'address')}
+                href={getEtherscanLink(chainId, poolExplorerAddress, 'address')}
                 target="_blank"
                 rel="noreferrer"
                 className="hover:underline inline-flex items-center gap-1"
                 style={{ fontFamily: 'Inter', fontSize: '13px', color: '#978A80', marginLeft: 'auto' }}
-                title={`View pair contract ${pair.liquidityToken.address} on explorer`}
+                title={poolExplorerTitle}
               >
-                Pair {shortenAddress(pair.liquidityToken.address)}
+                {poolExplorerLabel}
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
                   <polyline points="15 3 21 3 21 9" />
@@ -578,6 +611,7 @@ function PoolDetailInner({
                 className="hidden lg:flex flex-wrap items-center gap-x-3 gap-y-1"
                 style={{ fontFamily: 'Inter', fontSize: '12px', color: '#8A7D66' }}
               >
+                {v4 && <V4Params v4={v4} />}
                 {devStats.lambda !== undefined && (
                   <span>Lambda: {formatNumberLambda(devStats.lambda, { maximumFractionDigits: 4 })}</span>
                 )}
@@ -596,7 +630,7 @@ function PoolDetailInner({
                   </span>
                 )}
                 {isV3Like(version) && <V3ExtraParams devStats={devStats} />}
-                {account && (
+                {account && !v4 && (
                   <Settings
                     size="14"
                     className="cursor-pointer"
@@ -635,7 +669,7 @@ function PoolDetailInner({
                 ONLY (hidden on mainnet per product) AND V3-only: both read V3-only
                 pairHour/DayData fields (oracle, config, buy/sell volume) that the V2
                 indexer doesn't have (it 500s), so they'd error on V2 pools. */}
-            {!isMainnet && isV3Like(version) && (
+            {!isMainnet && v3Layout && (
               <>
                 {/* Pool balance / imbalance over time — pool-wide (reserve × price per hourly/daily bucket), lightweight-charts (TradingView) */}
                 <PoolBalanceChart
@@ -678,14 +712,16 @@ function PoolDetailInner({
               {!hideSwapButton && <button
                 type="button"
                 onClick={async () => {
-                  if (!walletMatchesPool) {
+                  // A V4 link names its chain (?chain=): the target screen follows the
+                  // URL itself (components/UrlChainSync), so there is nothing to switch here.
+                  if (!walletMatchesPool && !v4) {
                     await switchToTarget()
                     // Don't navigate after the switch — the user may have
                     // rejected. They can re-click; matches will be true now
                     // if accepted, falling through to the navigate branch.
                     return
                   }
-                  navigate(`/swap?inputCurrency=${currencyId(currency0)}&outputCurrency=${currencyId(currency1)}`)
+                  navigate(v4 ? v4SwapPath(chainId, v4LinkTarget(v4)) : `/swap?inputCurrency=${currencyId(currency0)}&outputCurrency=${currencyId(currency1)}`)
                 }}
                 disabled={isSwitching}
                 className="inline-flex items-center justify-center"
@@ -702,16 +738,16 @@ function PoolDetailInner({
                   opacity: isSwitching ? 0.7 : 1,
                 }}
               >
-                {walletMatchesPool ? 'Swap' : `Switch to ${targetChainName}`}
+                {walletMatchesPool || v4 ? 'Swap' : `Switch to ${targetChainName}`}
               </button>}
               <button
                 type="button"
                 onClick={async () => {
-                  if (!walletMatchesPool) {
+                  if (!walletMatchesPool && !v4) {
                     await switchToTarget()
                     return
                   }
-                  navigate(`/add/${currencyId(currency0)}/${currencyId(currency1)}`)
+                  navigate(v4 ? v4AddPath(chainId, v4LinkTarget(v4)) : `/add/${currencyId(currency0)}/${currencyId(currency1)}`)
                 }}
                 disabled={isSwitching}
                 className="inline-flex items-center justify-center"
@@ -728,7 +764,7 @@ function PoolDetailInner({
                   opacity: isSwitching ? 0.7 : 1,
                 }}
               >
-                {walletMatchesPool ? '+ Add liquidity' : `Switch to ${targetChainName}`}
+                {walletMatchesPool || v4 ? '+ Add liquidity' : `Switch to ${targetChainName}`}
               </button>
             </div>
 
@@ -751,7 +787,7 @@ function PoolDetailInner({
 
               {/* Mobile: inline rows. */}
               <div className="flex flex-col gap-2 lg:hidden">
-                {isV3Like(version) && <StatInline label="Annual Return" value={(annualReturn ? `${formatNumberLambda(annualReturn, { maximumFractionDigits: 2 })}%` : '--')} valueColor={annualReturn >= 0 ? '#83CF84' : '#E04848'} />}
+                {v3Layout && <StatInline label="Annual Return" value={(annualReturn ? `${formatNumberLambda(annualReturn, { maximumFractionDigits: 2 })}%` : '--')} valueColor={annualReturn >= 0 ? '#83CF84' : '#E04848'} />}
                 {!isMainnet && <StatInline label="Fee APY" value={formatFeeApy(feeAprDisplay)} valueColor="#83CF84" />}
                 {incentiveApr > 0 && (
                   <div>
@@ -786,7 +822,7 @@ function PoolDetailInner({
 
               {/* Desktop: inline label/value rows — one line each. */}
               <div className="hidden lg:block">
-                {isV3Like(version) && (
+                {v3Layout && (
                   <div className="mb-2 lg:mb-2.5 flex items-center justify-between">
                     <span className="text-[11px] lg:text-[12px]" style={{ fontFamily: 'Inter', fontWeight: 500, color: '#978A80' }}>
                       Annual Return
@@ -902,33 +938,33 @@ function PoolDetailInner({
                      ours={formatPrice(pairRaw?.tvl ?? 0)}
                      kodiak={competitorTvls}
                    />
-                    <StatCompareRow label="24H volume" ours={formatCompactPrice(volume24h ?? 0)} kodiak={competitorVolumes} />
+                    <StatCompareRow label="24H volume" ours={indexed(formatCompactPrice(volume24h ?? 0))} kodiak={competitorVolumes} />
                    <StatCompareRow
                      label="24H fees/TVL"
-                     ours={feesTvlPct((pairRaw?.feeDay ?? 0) as number, (pairRaw?.tvl ?? 0) as number)}
+                     ours={indexed(feesTvlPct((pairRaw?.feeDay ?? 0) as number, (pairRaw?.tvl ?? 0) as number))}
                      kodiak={competitorReferencesForDisplay.length
                       ? competitorReferencesForDisplay.map((reference) => reference.isDynamicFee ? '--' : feesTvlPct(reference.fees24hUSD, reference.tvlUSD)).join(' / ')
                        : '--'}
                    />
-                   <StatCompareRow label="24H fees" ours={formatPrice((pairRaw?.feeDay ?? 0) as number)} kodiak={competitorFees24h} />
-                  <StatCompareRow label="24H revenue" ours={formatPrice(revenue24h)} kodiak="--" />
+                   <StatCompareRow label="24H fees" ours={indexed(formatPrice((pairRaw?.feeDay ?? 0) as number))} kodiak={competitorFees24h} />
+                  <StatCompareRow label="24H revenue" ours={indexed(formatPrice(revenue24h))} kodiak="--" />
                 </div>
               ) : (
                 <>
                   {/* Mobile: one row per stat, label + value inline. Desktop: stacked. */}
                   <div className="flex flex-col gap-2 lg:hidden">
                     <StatInline label="TVL" value={formatPrice(pairRaw?.tvl ?? 0)} />
-                    <StatInline label="24H volume" value={formatPrice(volume24h ?? 0)} />
-                     <StatInline label="24H fees/TVL" value={ratiosMeaningful ? feesTvlPct((pairRaw?.feeDay ?? 0) as number, (pairRaw?.tvl ?? 0) as number) : '--'} />
-                    <StatInline label="24H fees (Auto-compound)" value={formatPrice((pairRaw?.feeDay ?? 0) as number)} />
-                    <StatInline label="24H revenue" value={formatPrice(revenue24h)} />
+                    <StatInline label="24H volume" value={indexed(formatPrice(volume24h ?? 0))} />
+                     <StatInline label="24H fees/TVL" value={ratiosMeaningful ? indexed(feesTvlPct((pairRaw?.feeDay ?? 0) as number, (pairRaw?.tvl ?? 0) as number)) : '--'} />
+                    <StatInline label="24H fees (Auto-compound)" value={indexed(formatPrice((pairRaw?.feeDay ?? 0) as number))} />
+                    <StatInline label="24H revenue" value={indexed(formatPrice(revenue24h))} />
                   </div>
                   <div className="hidden lg:block">
                     <StatRow label="TVL" value={formatPrice(pairRaw?.tvl ?? 0)} />
-                    <StatRow label="24H volume" value={formatPrice(volume24h ?? 0)} />
-                     <StatRow label="24H fees/TVL" value={ratiosMeaningful ? feesTvlPct((pairRaw?.feeDay ?? 0) as number, (pairRaw?.tvl ?? 0) as number) : '--'} />
-                    <StatRow label="24H fees (Auto-compound)" value={formatPrice((pairRaw?.feeDay ?? 0) as number)} />
-                    <StatRow label="24H revenue" value={formatPrice(revenue24h)} />
+                    <StatRow label="24H volume" value={indexed(formatPrice(volume24h ?? 0))} />
+                     <StatRow label="24H fees/TVL" value={ratiosMeaningful ? indexed(feesTvlPct((pairRaw?.feeDay ?? 0) as number, (pairRaw?.tvl ?? 0) as number)) : '--'} />
+                    <StatRow label="24H fees (Auto-compound)" value={indexed(formatPrice((pairRaw?.feeDay ?? 0) as number))} />
+                    <StatRow label="24H revenue" value={indexed(formatPrice(revenue24h))} />
                   </div>
                 </>
               )}

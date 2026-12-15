@@ -1,4 +1,8 @@
 import { isV3Like } from '@brownfi/sdk'
+import { isV4 } from 'lib/sdk/constants/addresses'
+import { PrivatePoolTag, V4Params } from 'components/pool/V4Params'
+import { v4AddPath, v4PoolDetailPath, v4RemovePath } from 'utils/v4Links'
+import { v4LinkTarget } from 'utils/v4PairStats'
 import { Pair, TokenAmount } from '@brownfi/sdk'
 import beraIcon from 'assets/images/w-bera.png'
 import { versionToSlug } from 'lib/sdk/constants/addresses'
@@ -136,7 +140,20 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
   const [showMore] = useState(isFavorite)
   const [showTokenPrice, setShowTokenPrice] = useState(false)
 
-  const canEditSettings = !isMainnet && !!account
+  // BrownFi V4 row (OP Mainnet): same card, fed by the V4 adapter. `v4` carries what
+  // differs — the pool is a PoolId on the Core (links), it has its own parameters,
+  // and nothing indexer-based (volume / APR) exists for it.
+  const v4 = pairStats?.v4
+  const v3Layout = isV3Like(pair.version) || isV4(pair.version)
+  const poolExplorerAddress = v4 ? v4.core : pair.liquidityToken.address
+  const addPath = v4
+    ? v4AddPath(pair.chainId, v4LinkTarget(v4))
+    : `/add/${orderedCurrencyIds(unwrappedToken(pair.token0), unwrappedToken(pair.token1), chainId, pairStats?.quoteTokenIndex).join('/')}`
+  const removePath = v4
+    ? v4RemovePath(pair.chainId, v4LinkTarget(v4))
+    : `/remove/${orderedCurrencyIds(unwrappedToken(pair.token0), unwrappedToken(pair.token1), chainId, pairStats?.quoteTokenIndex).join('/')}`
+  // The V2/V3 pair-settings modal writes PairConfig; V4 parameters are set by the pool curator elsewhere.
+  const canEditSettings = !isMainnet && !!account && !v4
   const [showSettings, setShowSettings] = useState(false)
 
   const iskHYPEUSDT = pair.liquidityToken.address === '0xBb78f5ad054CAC4274813b6A4BBcC47D75a18BC3' // HYPE/USD₮0
@@ -270,7 +287,7 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
           className="flex items-center cursor-pointer max-md:flex-wrap max-md:gap-2"
           style={{ gap: '8px', minHeight: '60px' }}
           onClick={() =>
-            navigate(`/pool/${pair.chainId}/${pair.liquidityToken.address}?v=${versionToSlug(pair.version)}`, {
+            navigate(v4 ? v4PoolDetailPath(pair.chainId, v4.poolId) : `/pool/${pair.chainId}/${pair.liquidityToken.address}?v=${versionToSlug(pair.version)}`, {
               // Flag so the detail page auto-scrolls to the Pool Balance chart on
               // mobile when arriving from the list (per Paven). Only set here on
               // the list/portfolio row nav — direct loads/refreshes don't scroll.
@@ -293,13 +310,13 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
                   <DoubleCurrencySymbol currency0={currency0} currency1={currency1} quoteTokenIndex={pairStats?.quoteTokenIndex} />
                 </span>
                 <a
-                  href={getEtherscanLink(chainId, pair.liquidityToken.address, 'address')}
+                  href={getEtherscanLink(chainId, poolExplorerAddress, 'address')}
                   target="_blank"
                   rel="noreferrer"
                   onClick={(e) => e.stopPropagation()}
                   className="hover:opacity-80 shrink-0 inline-flex items-center"
                   style={{ color: '#978A80' }}
-                  title={`View pair on ${getScanText(chainId)}`}
+                  title={v4 ? `Pool ${v4.poolId} — view the BrownFi V4 Core on ${getScanText(chainId)}` : `View pair on ${getScanText(chainId)}`}
                 >
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
@@ -313,8 +330,9 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
                   {formatNumberLambda(tradingFee, { minimumFractionDigits: 1, maximumFractionDigits: 3 })}%
                 </span>
                 {isBeta && <ButtonSecondary className="!w-fit !bg-orange-500/40 !px-1 !text-xs !py-0 shrink-0">Beta</ButtonSecondary>}
+                {v4?.isPrivate && <PrivatePoolTag size="xs" />}
                 <span className="md:hidden text-[12px]" style={{ fontFamily: 'Inter', fontWeight: 500, color: '#FBFBFD' }}>TVL: {formatPrice(tvl)}</span>
-                {isV3Like(pair.version) && (
+                {v3Layout && (
                   <span className="md:hidden text-[12px]" style={{ fontFamily: 'Inter', fontWeight: 500, color: '#FBFBFD' }}>
                     Annual Return: <span style={{ color: annualizedReturn >= 0 ? '#83CF84' : '#E04848' }}>{annualizedReturn ? `${formatNumberLambda(annualizedReturn, { maximumFractionDigits: 2 })}%` : '--'}</span>
                   </span>
@@ -372,9 +390,10 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
           {/* TVL */}
           <span className="max-md:hidden text-left" style={{ flex: 1, fontFamily: 'Inter', fontWeight: 600, fontSize: '15px', lineHeight: '22px', color: '#FBFBFD' }}>{formatPrice(tvl)}</span>
           {/* Vol 24h */}
-          <span className="max-md:hidden text-left" style={{ flex: 1, fontFamily: 'Inter', fontWeight: 600, fontSize: '15px', lineHeight: '22px', color: '#FBFBFD' }}>{formatPrice(volume24h)}</span>
-          {/* Annualized Return — V3 only (V2 has no LP-vs-UniV2 data). Green ≥0 / red <0. */}
-          {isV3Like(pair.version) && (
+          <span className="max-md:hidden text-left" style={{ flex: 1, fontFamily: 'Inter', fontWeight: 600, fontSize: '15px', lineHeight: '22px', color: '#FBFBFD' }}>{v4 ? '--' : formatPrice(volume24h)}</span>
+          {/* Annualized Return — V3 only (V2 has no LP-vs-UniV2 data). Green ≥0 / red <0.
+              V4 keeps the column (same table as V3) and shows '--': no LP history yet. */}
+          {v3Layout && (
             <span className="max-md:hidden text-left" style={{ flex: 1, fontFamily: 'Inter', fontWeight: 600, fontSize: '15px', lineHeight: '22px', color: annualizedReturn >= 0 ? '#83CF84' : '#E04848' }}>
               {annualizedReturn ? `${formatNumberLambda(annualizedReturn, { maximumFractionDigits: 2 })}%` : '--'}
             </span>
@@ -418,7 +437,7 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
           {/* Actions */}
           <div className="hidden md:flex items-center justify-end" style={{ flex: 1 }} onClick={(e) => e.stopPropagation()}>
             <Link
-              to={`/add/${orderedCurrencyIds(currency0, currency1, chainId, pairStats?.quoteTokenIndex).join("/")}`}
+              to={addPath}
               className="no-underline whitespace-nowrap inline-flex items-center justify-center gap-1"
               style={{
                 background: '#985C2A',
@@ -442,6 +461,7 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
             className="flex flex-wrap items-center gap-3 text-[#8A7D66] text-xs py-2 justify-start"
             onClick={(e) => e.stopPropagation()}
           >
+            {v4 && <V4Params v4={v4} />}
             {devStats.lambda !== undefined && (
               <Text>Lambda: {formatNumberLambda(devStats.lambda, { maximumFractionDigits: 4 })}</Text>
             )}
@@ -484,7 +504,7 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
                   Pool stats
                 </span>
                 <a
-                  href={`${getEtherscanLink(chainId, pair.liquidityToken.address, 'address')}`}
+                  href={`${getEtherscanLink(chainId, poolExplorerAddress, 'address')}`}
                   target="_blank"
                   className="cursor-pointer"
                   rel="noreferrer"
@@ -507,8 +527,8 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
                 <div className="flex justify-between"><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>TVL</span><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>{formatPrice(tvl)}</span></div>
                 <div className="flex justify-between"><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>Total LP Tokens</span><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>{formatNumber(totalPoolTokens?.toSignificant(6))}</span></div>
                 <div className="flex justify-between"><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>Price per LP</span><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>{formatPrice(iskHYPEUSDT ? lpPrice / 1e9 : lpPrice)}</span></div>
-                <div className="flex justify-between"><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>Volume (24h)</span><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>{formatPrice(volume24h)}</span></div>
-                <div className="flex justify-between"><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>Volume (7d)</span><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>{formatPrice(volume7d)}</span></div>
+                <div className="flex justify-between"><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>Volume (24h)</span><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>{v4 ? '--' : formatPrice(volume24h)}</span></div>
+                <div className="flex justify-between"><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>Volume (7d)</span><span style={{ fontFamily: 'Inter', fontWeight: 500, fontSize: '16px', color: 'white' }}>{v4 ? '--' : formatPrice(volume7d)}</span></div>
                 {[shouldReverse ? pair.token1 : pair.token0, shouldReverse ? pair.token0 : pair.token1].map((token, idx) => {
                   const currency = idx === 0 ? (shouldReverse ? currency1 : currency0) : (shouldReverse ? currency0 : currency1)
                   const reserve = idx === 0 ? (shouldReverse ? pair.reserve1 : pair.reserve0) : (shouldReverse ? pair.reserve0 : pair.reserve1)
@@ -589,7 +609,7 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
                   {/* Action buttons */}
                   <div className="pt-2 flex gap-3">
                     <Link
-                      to={`/add/${orderedCurrencyIds(currency0, currency1, chainId, pairStats?.quoteTokenIndex).join("/")}`}
+                      to={addPath}
                       className="no-underline flex items-center justify-center flex-1"
                       style={{
                         background: '#985C2A',
@@ -606,7 +626,7 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
                       Add
                     </Link>
                     <Link
-                      to={`/remove/${orderedCurrencyIds(currency0, currency1, chainId, pairStats?.quoteTokenIndex).join("/")}`}
+                      to={removePath}
                       className="no-underline flex items-center justify-center flex-1"
                       style={{
                         background: '#985C2A',

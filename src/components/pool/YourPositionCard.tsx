@@ -17,6 +17,9 @@ import { useHermesPrices } from 'hooks/useHermesPrices'
 import { useRestakedPositions } from 'hooks/useRestakedPositions'
 import { PairStats, usePoolStats } from 'components/PositionCard/usePoolStats'
 import ConnectWallet from 'components/ConnectWallet'
+import { V4UnclaimedFees } from 'components/pool/V4UnclaimedFees'
+import { v4AddPath, v4RemovePath } from 'utils/v4Links'
+import { v4LinkTarget } from 'utils/v4PairStats'
 
 type Props = {
   pair: Pair
@@ -127,6 +130,16 @@ export function YourPositionCard({ pair, pairStats }: Props) {
   const hodlPnL = hodlPortfolio - basePortfolio
   const lpVsHodl = lpPortfolio - hodlPortfolio
 
+  // BrownFi V4 pool: links name the pool by chain + PoolId (a pair can have several
+  // pools), and LP fees are claimed rather than auto-compounded (V4UnclaimedFees).
+  const v4 = pairStats?.v4
+  const addPath = v4
+    ? v4AddPath(pair.chainId, v4LinkTarget(v4))
+    : `/add/${orderedCurrencyIds(currency0, currency1, chainId, pairStats?.quoteTokenIndex).join('/')}`
+  const removePath = v4
+    ? v4RemovePath(pair.chainId, v4LinkTarget(v4))
+    : `/remove/${orderedCurrencyIds(currency0, currency1, chainId, pairStats?.quoteTokenIndex).join('/')}`
+
   const symbol0 = getTokenSymbol(currency0, chainId) ?? '?'
   const symbol1 = getTokenSymbol(currency1, chainId) ?? '?'
 
@@ -208,7 +221,7 @@ export function YourPositionCard({ pair, pairStats }: Props) {
             You don&apos;t have liquidity in this pool yet.
           </div>
           <Link
-            to={`/add/${orderedCurrencyIds(currency0, currency1, chainId, pairStats?.quoteTokenIndex).join("/")}`}
+            to={addPath}
             className="no-underline inline-flex items-center justify-center w-full"
             style={{
               background: '#985C2A',
@@ -318,6 +331,25 @@ export function YourPositionCard({ pair, pairStats }: Props) {
         </div>
       )}
 
+      {v4 && account && !chainMismatch && !balanceUnknown && (expanded || !hasLiquidity) && (
+        <V4UnclaimedFees
+          chainId={pair.chainId}
+          v4={v4}
+          account={account}
+          hideWhenEmpty={!hasLiquidity}
+          base={{
+            symbol: pairStats?.quoteTokenIndex === 0 ? symbol1 : symbol0,
+            decimals: (pairStats?.quoteTokenIndex === 0 ? pair.token1 : pair.token0).decimals,
+            price: pairStats?.quoteTokenIndex === 0 ? token1Price : token0Price,
+          }}
+          quote={{
+            symbol: pairStats?.quoteTokenIndex === 0 ? symbol0 : symbol1,
+            decimals: (pairStats?.quoteTokenIndex === 0 ? pair.token0 : pair.token1).decimals,
+            price: pairStats?.quoteTokenIndex === 0 ? token0Price : token1Price,
+          }}
+        />
+      )}
+
       {account && hasLiquidity && expanded && (
         <div className="pt-3 flex flex-col gap-2">
           <div className="flex gap-2">
@@ -328,7 +360,7 @@ export function YourPositionCard({ pair, pairStats }: Props) {
                   await guard.switchToTarget()
                   return
                 }
-                navigate(`/add/${orderedCurrencyIds(currency0, currency1, chainId, pairStats?.quoteTokenIndex).join("/")}`)
+                navigate(addPath)
               }}
               disabled={guard.isSwitching}
               className="inline-flex items-center justify-center flex-1"
@@ -355,7 +387,7 @@ export function YourPositionCard({ pair, pairStats }: Props) {
                     await guard.switchToTarget()
                     return
                   }
-                  navigate(`/remove/${orderedCurrencyIds(currency0, currency1, chainId, pairStats?.quoteTokenIndex).join("/")}`)
+                  navigate(removePath)
                 }}
                 disabled={guard.isSwitching}
                 className="inline-flex items-center justify-center flex-1"

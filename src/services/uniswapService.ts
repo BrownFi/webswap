@@ -140,14 +140,14 @@ export async function fetchUniswapRobinhoodPairMap(): Promise<Record<string, Com
 
 // Returns a pair-keyed map. topV3Pools comes back sorted by TVL desc, so the
 // first pool seen for a pair (highest TVL) wins when several fee tiers share it.
-export async function fetchUniswapPairMap(): Promise<Record<string, CompetitorPairData>> {
+export async function fetchUniswapPairMap(chain: 'ARBITRUM' | 'OPTIMISM' = 'ARBITRUM'): Promise<Record<string, CompetitorPairData>> {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), 10_000)
   try {
     const res = await fetch(`${UNISWAP_PROXY_BASE}${UNISWAP_GRAPHQL_PATH}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: TOP_V3_POOLS_QUERY, variables: { chain: 'ARBITRUM', first: 50 } }),
+      body: JSON.stringify({ query: TOP_V3_POOLS_QUERY, variables: { chain, first: 50 } }),
       signal: controller.signal,
     })
     if (!res.ok) throw new Error(`Uniswap GraphQL request failed: HTTP ${res.status}`)
