@@ -1,4 +1,4 @@
-// PILOT gate: pools that get the market-price reference lines (Pyth / TradingView)
+// Trial gate: pools that get the market-price reference lines (Pyth / TradingView)
 // overlaid on the Pool Balance + Oracle Spread charts to compare pool price vs the
 // real market. Gated to specific pairs while we evaluate it.
 // Key = `${chainId}-${lowercasePairAddress}`.

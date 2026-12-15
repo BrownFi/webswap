@@ -47,7 +47,7 @@ type ReserveSlot = { result?: { reserve0: bigint; reserve1: bigint }; loading: b
 // per-block `aggregate` fetch gets starved on the V3-Official swap cold-start
 // when the parallel viem quote/getPair calls saturate the RPC — so V2's
 // reserves arrived seconds late and the V2 route looked missing. The swap page
-// only has a handful of candidate pairs (V2 + V3 pilot + V3 official), so a
+// only has a handful of candidate pairs (V2 + V3 official), so a
 // dedicated batched read here costs ~1 extra multicall but resolves on time and
 // independent of that contention. Pool/mint/burn keep the shared multicall.
 function useReservesMulticall(pairAddresses: (string | undefined)[], chainId: number): ReserveSlot[] {

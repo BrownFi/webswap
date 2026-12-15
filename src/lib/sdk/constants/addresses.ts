@@ -53,47 +53,30 @@ export const ROUTER_ADDRESS_WITH_PRICE: Record<number, string> = {
 // chain until the V3 indexer is live at bf-v2-api-beta.brownfi.io/indexer/v3
 // for it — otherwise the FE will throw HTTP 500 on every V3 pool query.
 //
-// 2026-06-04 (beta branch): swapped to the v3-final deployment. Architectural
-// change vs the prior V3 deployment — zap entrypoints have been split out of
-// the router into a separate BrownFiV3Zap contract (see ZAP_ADDRESS_V3_PILOT below).
-// The router now only handles swap + add/remove liquidity. Library quotes are
-// inventory-safe; the INVALID_INVENTORY reverts we saw on lopsided pools
-// should be much rarer. develop/bera intentionally remain on the previous
-// V3 deployment until contract team promotes v3-final to prod.
-// ─── Two BrownFi "V3-generation" deployments, modeled as distinct versions ──
-// There are two live V3-style deployments the user can swap between, treated
-// as separate protocol versions so the swap router can quote BOTH and compare:
-//   - version 3 = "V3 Pilot"   (pre-v3-final): Bera 0x83A329E9 only. Zap lives
-//     on the router (no separate zap). Indexed by beta-api/indexer/v3.
-//   - version 4 = "V3 Official" (v3-final): Bera 0x6Ccf36d3 + HyperEVM
-//     0x6A4Bd897. Separate BrownFiV3Zap contract. Indexed by Goldsky (Bera) /
-//     beta-api (HL).
-// Both share the SAME FE call shape (quoteAmountsOutWithUpdate, factory.getPair
-// registry, getV3ZapAddress router-fallback) — so behavior checks use
-// `isV3Like(version)` while address/indexer resolution keys on the exact
-// version. Pilot = 3 (unchanged) so existing beta users' persisted selection
-// stays on pilot; Official is the new opt-in version 4.
+// V3 Official (v3-final) is the only V3 deployment: zap entrypoints live on a
+// separate BrownFiV3Zap contract (see ZAP_ADDRESS_V3_OFFICIAL below); the
+// router only handles swap + add/remove liquidity. Behavior checks use
+// `isV3Like(version)`; address/indexer resolution keys on the exact version.
 
 /** Named protocol versions. V3_OFFICIAL (4) is the v3-final deployment shown
- *  to users as "V3 Official"; V3_PILOT (3) is the original pre-v3-final V3.
- *  Use these instead of bare magic numbers when resolving addresses/labels. */
-export const VERSION = { V2: 2, V3_PILOT: 3, V3_OFFICIAL: 4 } as const
+ *  to users as "V3". Use these instead of bare magic numbers when resolving
+ *  addresses/labels. */
+export const VERSION = { V2: 2, V3_OFFICIAL: 4 } as const
 
-/** True for any V3-generation version (pilot=3 or official=4). Use this in
- *  place of `version === 3` for BEHAVIOR checks (both behave identically). */
-export const isV3Like = (version: number | undefined | null): boolean =>
-  version === VERSION.V3_PILOT || version === VERSION.V3_OFFICIAL
+/** True for a V3-generation version. Use this for BEHAVIOR checks instead of
+ *  comparing against the bare number. */
+export const isV3Like = (version: number | undefined | null): boolean => version === VERSION.V3_OFFICIAL
 
 /** User-facing label for a protocol version. Internal version 4 (the OFFICIAL
  *  V3 deployment) shows as just "V3" — never "V4", and the "Official" suffix is
  *  dropped per design. The URL slug stays `v3-official` (see versionToSlug). */
 export const versionLabel = (version: number | undefined | null): string =>
-  version === VERSION.V3_OFFICIAL ? 'V3' : version === VERSION.V3_PILOT ? 'V3 Pilot' : `V${version ?? 2}`
+  version === VERSION.V3_OFFICIAL ? 'V3' : `V${version ?? 2}`
 
 /** URL slug for a version — keeps the raw internal number out of the address
  *  bar (users see `v3-official`, never `v=4`). */
 export const versionToSlug = (version: number | undefined | null): string =>
-  version === VERSION.V3_OFFICIAL ? 'v3-official' : version === VERSION.V3_PILOT ? 'v3-pilot' : 'v2'
+  version === VERSION.V3_OFFICIAL ? 'v3-official' : 'v2'
 
 /** Parse the `?v=` param back to a numeric version. Accepts the slug form;
  *  also tolerates a raw number (e.g. an already-open `v=4` tab) so nothing
@@ -101,22 +84,9 @@ export const versionToSlug = (version: number | undefined | null): string =>
  *  back to the toggle. */
 export const slugToVersion = (slug: string | null | undefined): number | undefined => {
   if (slug === 'v3-official') return VERSION.V3_OFFICIAL
-  if (slug === 'v3-pilot') return VERSION.V3_PILOT
   if (slug === 'v2') return VERSION.V2
   const n = Number(slug)
-  return n === VERSION.V2 || n === VERSION.V3_PILOT || n === VERSION.V3_OFFICIAL ? n : undefined
-}
-
-// version 3 — PILOT (pre-v3-final, Bera only; zap on router)
-export const ROUTER_ADDRESS_V3_PILOT: Record<number, string> = {
-  [ChainId.BERA_MAINNET]: '0xFB473aEAe9b0d03c6974BCf5f2B67dA4AF7F6043',
-}
-export const FACTORY_ADDRESS_V3_PILOT: Record<number, string> = {
-  [ChainId.BERA_MAINNET]: '0x83A329E93f7A36b9baAb5bF1EAFF319947387552',
-}
-export const ZAP_ADDRESS_V3_PILOT: Record<number, string> = {} // pilot: zap on router
-export const V3_PILOT_USE_INDEXER: Record<number, boolean> = {
-  [ChainId.BERA_MAINNET]: true,
+  return n === VERSION.V2 || n === VERSION.V3_OFFICIAL ? n : undefined
 }
 
 // version 4 — OFFICIAL (v3-final; Bera + HyperEVM + Base; separate zap)
@@ -181,30 +151,24 @@ export const V3_OFFICIAL_USE_INDEXER: Record<number, boolean> = {
   [ChainId.HEMI_MAINNET]: true,
 }
 
-/** Per-version address-map resolvers (used by the SDK getters + readers). */
+/** Per-version address-map resolvers (used by the SDK getters + readers).
+ *  A version with no V3-generation deployment resolves to an empty map. */
+const NO_ADDRESSES: Record<number, string> = {}
 export const routerV3Gen = (version: number): Record<number, string> =>
-  version === VERSION.V3_OFFICIAL ? ROUTER_ADDRESS_V3_OFFICIAL : ROUTER_ADDRESS_V3_PILOT
+  version === VERSION.V3_OFFICIAL ? ROUTER_ADDRESS_V3_OFFICIAL : NO_ADDRESSES
 export const factoryV3Gen = (version: number): Record<number, string> =>
-  version === VERSION.V3_OFFICIAL ? FACTORY_ADDRESS_V3_OFFICIAL : FACTORY_ADDRESS_V3_PILOT
+  version === VERSION.V3_OFFICIAL ? FACTORY_ADDRESS_V3_OFFICIAL : NO_ADDRESSES
 export const zapV3Gen = (version: number): Record<number, string> =>
-  version === VERSION.V3_OFFICIAL ? ZAP_ADDRESS_V3_OFFICIAL : ZAP_ADDRESS_V3_PILOT
+  version === VERSION.V3_OFFICIAL ? ZAP_ADDRESS_V3_OFFICIAL : NO_ADDRESSES
 
 /** Indexer-source reader. Defaults false. Keyed on the exact V3-gen version.
  *  Not a React hook (pure map lookup) despite historically being named use*. */
 export const v3UseIndexer = (chainId: number | undefined, version?: number): boolean => {
-  if (chainId == null) return false
-  const map = version === VERSION.V3_OFFICIAL ? V3_OFFICIAL_USE_INDEXER : V3_PILOT_USE_INDEXER
-  return map[chainId] ?? false
+  if (chainId == null || version !== VERSION.V3_OFFICIAL) return false
+  return V3_OFFICIAL_USE_INDEXER[chainId] ?? false
 }
 
-// Availability checks for the version toggle (variant-agnostic).
-// V3 Pilot is the pre-v3-final testbed — shown ONLY on the dev build; beta and
-// mainnet HIDE it (users see just V2 / V3). beta and the dev build share the
-// same VITE_ENVIRONMENT, so VITE_ENV_LABEL='dev' (set only on develop) is the
-// reliable dev discriminator. Pilot addresses stay defined so dev can test it.
-const IS_DEV_BUILD = import.meta.env.VITE_ENV_LABEL === 'dev'
-export const hasV3Pilot = (chainId: number | undefined): boolean =>
-  chainId != null && !!ROUTER_ADDRESS_V3_PILOT[chainId] && IS_DEV_BUILD
+// Availability check for the version toggle.
 export const hasV3Official = (chainId: number | undefined): boolean =>
   chainId != null && !!ROUTER_ADDRESS_V3_OFFICIAL[chainId]
 

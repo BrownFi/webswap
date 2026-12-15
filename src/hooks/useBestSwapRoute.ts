@@ -63,7 +63,7 @@ export interface UnifiedRoute {
 /** Per-source applicability + failure reason, so the picker can list every
  *  BrownFi version deployed on the chain even when it produced no quote. */
 export interface NativeRouteStatus {
-  source: 'brownfi-v2' | 'brownfi-v3-pilot' | 'brownfi-v3-official'
+  source: 'brownfi-v2' | 'brownfi-v3-official'
   sourceName: string
   /** True when this version's router is deployed on the current chain. */
   supported: boolean
@@ -75,10 +75,8 @@ export interface NativeRouteStatus {
 export interface UseBestSwapRouteParams {
   /** BrownFi V2 trade from useDerivedSwapInfo. */
   v2Trade: Trade | undefined
-  /** BrownFi V3 PILOT trade (version 3). Optional. */
-  v3PilotTrade: Trade | undefined
-  /** BrownFi V3 OFFICIAL trade (version 4). Optional. Surfaced as its own
-   *  candidate so the picker compares pilot vs official side-by-side. */
+  /** BrownFi V3 OFFICIAL trade. Optional. Surfaced as its own candidate so
+   *  the picker compares it with V2 side-by-side. */
   v3OfficialTrade: Trade | undefined
   /** V2 trade exists but amount-out exceeds 90% pool reserve. Surfaced
    *  as a candidate (dimmed) but excluded from `best` selection so
@@ -133,7 +131,7 @@ function deriveAmountOutMin(amountOut: BigNumber, slippageBps: number): BigNumbe
 
 function brownfiRouteFromTrade(
   trade: Trade,
-  source: 'brownfi-v2' | 'brownfi-v3-pilot' | 'brownfi-v3-official',
+  source: 'brownfi-v2' | 'brownfi-v3-official',
   sourceName: string,
   slippageBps: number,
 ): UnifiedRoute | null {
@@ -155,7 +153,6 @@ function brownfiRouteFromTrade(
 export function useBestSwapRoute(params: UseBestSwapRouteParams): UseBestSwapRouteResult {
   const {
     v2Trade,
-    v3PilotTrade,
     v3OfficialTrade,
     v2Unavailable,
     nativeStatuses,
@@ -229,14 +226,12 @@ export function useBestSwapRoute(params: UseBestSwapRouteParams): UseBestSwapRou
     const tradeBySource: Record<NativeRouteStatus['source'], Trade | undefined> = {
       'brownfi-v2': v2Trade,
       'brownfi-v3-official': v3OfficialTrade,
-      'brownfi-v3-pilot': v3PilotTrade,
     }
     // Fallback (no nativeStatuses passed): old behavior — only versions with a
     // trade, marked supported so they still render.
     const statuses: NativeRouteStatus[] = nativeStatuses ?? [
       { source: 'brownfi-v2', sourceName: 'BrownFi V2', supported: !!v2Trade },
       { source: 'brownfi-v3-official', sourceName: 'BrownFi V3', supported: !!v3OfficialTrade },
-      { source: 'brownfi-v3-pilot', sourceName: 'BrownFi V3 Pilot', supported: !!v3PilotTrade },
     ]
     statuses.forEach((s) => {
       if (!s.supported) return // version not deployed on this chain → no row
@@ -301,7 +296,7 @@ export function useBestSwapRoute(params: UseBestSwapRouteParams): UseBestSwapRou
 
     // Sort by amountOut desc so the UI gets a "best on top" comparison.
     // Tie-break: BrownFi-native first (no external router hop, lower gas).
-    const isBrownFi = (s: string) => s === 'brownfi-v2' || s === 'brownfi-v3-pilot' || s === 'brownfi-v3-official'
+    const isBrownFi = (s: string) => s === 'brownfi-v2' || s === 'brownfi-v3-official'
     const sorted = [...candidates].sort((a, b) => {
       if (a.amountOut.eq(b.amountOut)) {
         if (isBrownFi(a.source) && !isBrownFi(b.source)) return -1
@@ -369,5 +364,5 @@ export function useBestSwapRoute(params: UseBestSwapRouteParams): UseBestSwapRou
       lastFetchedAt,
       refreshIntervalMs: REFRESH_INTERVAL_MS,
     }
-  }, [aggregators, v2Trade, v3PilotTrade, v3OfficialTrade, v2Unavailable, nativeStatuses, v2MaxOutputHint, baseKey, queries, selected, slippageBps])
+  }, [aggregators, v2Trade, v3OfficialTrade, v2Unavailable, nativeStatuses, v2MaxOutputHint, baseKey, queries, selected, slippageBps])
 }

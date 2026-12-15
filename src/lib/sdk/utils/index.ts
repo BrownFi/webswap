@@ -137,7 +137,7 @@ export function getInitCodeHash(chainId: number, version: number): string {
   // hash; if that's also missing, use zero hash — either way the value is
   // never read by anything that depends on its correctness.
   if (isV3Like(version)) {
-    // V3-gen (pilot=3, official=4) pairs use a factory registry, not CREATE2 —
+    // V3-gen pairs use a factory registry, not CREATE2 —
     // the CREATE2 hash is only needed so `new Pair(...)` doesn't crash; the
     // computed address is discarded and overridden with the registry address.
     // Any non-undefined 32-byte hash works.

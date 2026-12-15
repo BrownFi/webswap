@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { switchVersion, versionSelector } from 'state/versionSlice'
 import { useLocation } from 'react-router-dom'
 import { isMainnet, isV3Enabled } from 'connectors'
-import { ROUTER_ADDRESS, ROUTER_ADDRESS_V1, isV3Like, routerV3Gen, hasV3Pilot, hasV3Official, VERSION, slugToVersion } from 'lib/sdk/constants/addresses'
+import { ROUTER_ADDRESS, ROUTER_ADDRESS_V1, isV3Like, routerV3Gen, hasV3Official, VERSION, slugToVersion } from 'lib/sdk/constants/addresses'
 
 export function useVersion({ chainId, pair }: { chainId: number | undefined | null; pair?: Pair | undefined | null }) {
   const location = useLocation()
@@ -40,9 +40,9 @@ export function useVersion({ chainId, pair }: { chainId: number | undefined | nu
         return [1, true]
       }
       // Chains with V3 Official deployed honor the V2 / V3-Official toggle on
-      // production. V3 Pilot is hidden on mainnet, so a stale Pilot (3) stored
-      // selection falls back to V2. (This is what makes the V3-Official release
-      // selectable — previously every mainnet chain was locked to V2.)
+      // production; any other stored selection falls back to V2. (This is what
+      // makes the V3-Official release selectable — previously every mainnet
+      // chain was locked to V2.)
       if (hasV3Official(chainId ?? undefined)) {
         return [selected === VERSION.V3_OFFICIAL ? VERSION.V3_OFFICIAL : 2, false]
       }
@@ -67,9 +67,9 @@ export function useVersion({ chainId, pair }: { chainId: number | undefined | nu
     const selectedVersion = selected
     if (selectedVersion === 1 && !ROUTER_ADDRESS_V1[chainId as number]) return [2, false]
     if (isV3Like(selectedVersion) && !routerV3Gen(selectedVersion)[chainId as number]) return [2, false]
-    // V3 Pilot is hidden on beta/prod (only the dev build shows it). A stale
-    // stored Pilot selection has no toggle entry anymore, so fall back to V2.
-    if (selectedVersion === VERSION.V3_PILOT && !hasV3Pilot(chainId ?? undefined)) return [2, false]
+    // A stored selection that is not a live version (e.g. the retired version 3)
+    // has no toggle entry, so fall back to V2.
+    if (selectedVersion !== 1 && selectedVersion !== VERSION.V2 && !isV3Like(selectedVersion)) return [2, false]
     return [selectedVersion, false]
   }, [chainId, stableVersion, urlVersion])
 
@@ -122,7 +122,7 @@ export function useVersion({ chainId, pair }: { chainId: number | undefined | nu
     // V2 indexer chains are listed explicitly because not every V2 deployment
     // also has an indexer. V3 follows a simpler rule: any chain with a V3
     // router has a V3 indexer (router + indexer ship together), so we derive
-    // from the address map directly. Adding a chain to ROUTER_ADDRESS_V3_PILOT
+    // from the address map directly. Adding a chain to ROUTER_ADDRESS_V3_OFFICIAL
     // unlocks both contract calls and indexer queries.
     const v2Chains = [
       ChainId.BERA_MAINNET,

@@ -50,7 +50,7 @@ export const useTradingFee = ({ pair, enabled = true }: Props) => {
   const { data: v3TradingFee } = useQuery({
     queryKey: ['tradingFeeV3', chainId, pair.liquidityToken.address, `v${version}`],
     queryFn: async () => {
-      // Pool's version (pair.version) → v4 pools read their own factory, not pilot.
+      // Pool's version (pair.version) → each pool reads its own version's factory.
       const { readV3PairConfig, fromPrec } = await import('utils/v3Config')
       const config = await readV3PairConfig(chainId, version, pair.liquidityToken.address)
       if (!config) return 0

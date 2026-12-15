@@ -12,7 +12,7 @@
  * UI badge can show the chain icon.
  *
  * V2 chains = the app's supported set (availableChains) so the list can't
- * drift out of sync. V3 (Official; pilot retired) = the chains where the V3
+ * drift out of sync. V3 (Official) = the chains where the V3
  * indexer is live (V3_OFFICIAL_USE_INDEXER). Per-chain failures are tolerated.
  *
  * Sui is excluded — different account model, different indexer (when
@@ -114,8 +114,7 @@ const V2_INDEXER_CHAINS: ChainId[] = (isBetaApi
   .filter((chainId) => !!ROUTER_ADDRESS[chainId])
 
 // V3 (Official) indexer chains — where V3_OFFICIAL_USE_INDEXER is on (the BE /
-// Goldsky V3 indexer is live). Pilot is retired, so the portfolio reads Official
-// only. Currently Bera + HyperEVM + Arbitrum.
+// Goldsky V3 indexer is live). Currently Bera + HyperEVM + Arbitrum.
 const V3_INDEXER_CHAINS: ChainId[] = (Object.keys(V3_OFFICIAL_USE_INDEXER) as unknown as ChainId[])
   .map((k) => Number(k) as ChainId)
   .filter((id) => V3_OFFICIAL_USE_INDEXER[id] && isV3Enabled && availableChains.some((chain) => chain.id === id))

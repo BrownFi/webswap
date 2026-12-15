@@ -170,7 +170,6 @@ function SwapForm() {
   const { independentField, typedValue, recipient } = useSwapState()
   const {
     v2Trade,
-    v3PilotTrade,
     v3OfficialTrade,
     nativeStatuses,
     v2MaxOutputHint,
@@ -300,7 +299,6 @@ function SwapForm() {
     refreshIntervalMs: bestRefreshIntervalMs,
   } = useBestSwapRoute({
     v2Trade: showWrap ? undefined : v2Trade,
-    v3PilotTrade: showWrap ? undefined : v3PilotTrade,
     v3OfficialTrade: showWrap ? undefined : v3OfficialTrade,
     v2Unavailable: v2AmountOutExceedsReserve,
     nativeStatuses: showWrap ? undefined : nativeStatuses,

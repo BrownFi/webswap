@@ -104,7 +104,7 @@ function getPairConfigAddress(chainId: number, version: number): Promise<`0x${st
 
 /**
  * Read a V3 pool's config: factory.pairConfig() → pairConfig.getConfig(pool).
- * Resolves the factory for the pool's exact version (4 = Official, 3 = Pilot).
+ * Resolves the factory for the pool's exact version.
  * The pairConfig() address is cached per (chain, version); only getConfig(pool)
  * hits the RPC per pool. Returns null when the factory/RPC isn't available.
  */

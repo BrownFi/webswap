@@ -18,7 +18,7 @@ const BASE_URL_V3 =
   'https://pre-zap-api.kyberengineering.io'
 
 type ZapCfg = { dexId: string; clientId: string; baseUrl: string; isV3: boolean }
-// version 3 (pilot) + 4 (official) are V3-generation pools → Kyber Earn (dex 84).
+// V3-generation pools → Kyber Earn (dex 84).
 // Default (undefined / V2) preserves the legacy prod V2 zap behavior exactly.
 const zapCfg = (version?: number): ZapCfg =>
   isV3Like(version ?? 2)

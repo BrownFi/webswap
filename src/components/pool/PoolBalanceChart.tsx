@@ -289,7 +289,7 @@ export function PoolBalanceChart({
     }
   }, [allPoints, volPoints, bucket, grid])
 
-  // PILOT (gated to MARKET_REF_PAIRS): a continuous market-price reference line
+  // Trial (gated to MARKET_REF_PAIRS): a continuous market-price reference line
   // (base priced in quote) from Pyth Benchmarks — the same feed TradingView shows —
   // so you can compare our pool's price against the real market on the same axis.
   // On the same 'price' overlay scale as price0, so the two lines are directly
@@ -360,7 +360,7 @@ export function PoolBalanceChart({
   const lpbh3Ref = useRef<ISeriesApi<'Line'> | null>(null)
   // The base-token USD-price AreaSeries (backmost, own isolated 'price' overlay scale).
   const price0Ref = useRef<ISeriesApi<'Area'> | null>(null)
-  // PILOT: the market-price reference LineSeries (same 'price' scale as price0).
+  // Trial: the market-price reference LineSeries (same 'price' scale as price0).
   const marketRef = useRef<ISeriesApi<'Line'> | null>(null)
   // The signed-volume HistogramSeries (bottom pane, own 'vol' scale).
   const volSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null)
@@ -497,7 +497,7 @@ export function PoolBalanceChart({
     // bottom 20%), so it doesn't overlap the bars.
     price0.priceScale().applyOptions({ scaleMargins: { top: 0.05, bottom: 0.25 } })
 
-    // PILOT: market-price reference line on the SAME 'price' scale as price0, drawn
+    // Trial: market-price reference line on the SAME 'price' scale as price0, drawn
     // AFTER it (on top) so the pool price (pink area) and the market (cyan line) sit
     // together and their divergence is readable. Empty unless the pair is gated.
     const marketLine = chart.addSeries(LineSeries, {

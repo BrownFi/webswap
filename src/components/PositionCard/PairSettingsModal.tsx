@@ -183,7 +183,7 @@ export function PairSettingsModal({ isOpen, onDismiss, pair, currentValues, quot
   const pairLabel = reverseDisplay ? `${symbol1}/${symbol0}` : `${symbol0}/${symbol1}`
   // Key off the POOL's version, NOT the global useVersion toggle. The toggle
   // is the user's default-version preference and can differ from the pool
-  // being edited (e.g. once the list shows both V3 Official + Pilot pools).
+  // being edited (e.g. a V2 pool opened while the toggle is on V3).
   // Resolving the factory from the toggle could send admin writes to the
   // wrong deployment. Same fix already applied in useTradingFee.
   const version = pair.version ?? 2
@@ -201,9 +201,8 @@ export function PairSettingsModal({ isOpen, onDismiss, pair, currentValues, quot
   // legacy V2 setter surface).
   const factoryV3 = useMemo(() => {
     if (!isV3 || !library || !account || !chainId) return null
-    // Resolve the factory for the pool's version (4 = V3 Official, 3 = V3
-    // Pilot). Hardcoding the pilot map sent v4 admin writes (setGammaOfPair
-    // etc.) to the wrong factory.
+    // Resolve the factory for the pool's own version, so admin writes
+    // (setGammaOfPair etc.) never go to another deployment's factory.
     const addr = factoryV3Gen(version)[chainId]
     if (!addr) return null
     // Wallet-managed fees for admin config writes. The fixed Bera fee floor

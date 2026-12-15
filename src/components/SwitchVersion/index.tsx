@@ -1,33 +1,27 @@
 import { useActiveWeb3React } from 'hooks'
 import { useVersion } from 'hooks/useVersion'
 import { isV3Enabled } from 'connectors'
-import { hasV3Pilot, hasV3Official } from 'lib/sdk/constants/addresses'
+import { VERSION, hasV3Official } from 'lib/sdk/constants/addresses'
 
 type Props = {
   isMobile?: boolean
 }
 
-// version 3 = V3 Pilot (pre-v3-final), version 4 = V3 Official (v3-final).
 type Option = { label: string; version: number }
 
 const SwitchVersion = ({ isMobile }: Props) => {
   const { chainId } = useActiveWeb3React()
   // Highlight the EFFECTIVE version (useVersion already falls back to a
   // chain-supported one), not the raw stored appVersion. Otherwise, switching
-  // from a chain with V3 Pilot (v3) to one without it (e.g. HyperEVM = V2 +
-  // V3 Official only) left the toggle with nothing selected while the pool
-  // list correctly showed the fallback (V2).
+  // to a chain that lacks the stored version left the toggle with nothing
+  // selected while the pool list correctly showed the fallback (V2).
   const { version, isDisabled, switchVersion } = useVersion({ chainId })
 
-  // Build from the deployment tables: Bera has both V3s → V2 / V3 / V3 Pilot;
-  // HyperEVM has official only → V2 / V3. The official deployment shows as just
-  // "V3" (the "Official" suffix dropped per design); the pilot stays "V3 Pilot"
-  // (dev-build only — hasV3Pilot is false on beta/mainnet) to distinguish the
-  // two when both are visible.
+  // Build from the deployment tables: V2, plus V3 where it is deployed. The
+  // official deployment shows as just "V3" ("Official" suffix dropped per design).
   const options: Option[] = [
-    { label: 'V2', version: 2 },
-    ...(hasV3Official(chainId) ? [{ label: 'V3', version: 4 }] : []),
-    ...(hasV3Pilot(chainId) ? [{ label: 'V3 Pilot', version: 3 }] : []),
+    { label: 'V2', version: VERSION.V2 },
+    ...(hasV3Official(chainId) ? [{ label: 'V3', version: VERSION.V3_OFFICIAL }] : []),
   ]
 
   const handleSelect = (v: number) => {

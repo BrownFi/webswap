@@ -142,7 +142,7 @@ export const useDevStats = ({ pair, pairStats, enabled = true }: Props) => {
     queryKey: ['v3DevStats', chainId, pair.liquidityToken.address, `v${version}`],
     queryFn: async () => {
       const { readV3PairConfig, fromQ64, fromPrec } = await import('utils/v3Config')
-      // Resolves the factory for the pool's version (4 = Official, 3 = Pilot).
+      // Resolves the factory for the pool's own version.
       const config = await readV3PairConfig(chainId, version, pair.liquidityToken.address)
       if (!config) return null
 

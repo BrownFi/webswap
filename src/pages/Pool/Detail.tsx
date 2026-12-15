@@ -129,7 +129,7 @@ export default function PoolDetail() {
   const urlVersion = slugToVersion(searchParams.get('v'))
   const version = urlVersion ?? reduxVersion
   // Per-chain V3 indexer toggle. See constants/addresses.ts. Keyed on the
-  // resolved version (pilot=3 vs official=4) so each picks its own indexer.
+  // resolved version so each version picks its own indexer.
   const v3UseIndexer = v3UseIndexerFn(chainId, version)
 
   // V2 → indexer. V3 → indexer or on-chain depending on v3UseIndexer
