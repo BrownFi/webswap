@@ -40,7 +40,11 @@ export function pythUpdatesBase(chainId?: number): string {
     // Hemi never sends an update blob (see usesEmptyPythUpdateData), but its feed
     // ids are still read off-chain for USD display — and the public Hermes host
     // started answering 401 to our egress, so use the proxy here too.
-    chainId === ChainId.HEMI_MAINNET
+    chainId === ChainId.HEMI_MAINNET ||
+    // OP Mainnet (BrownFi V4): the Router pushes a real signed update on every
+    // swap/add, so the blob is required. Public Hermes answers 401 here as well;
+    // the proxy serves the ETH/USD + USDC/USD ids on api and beta-api (2026-12-15).
+    chainId === ChainId.OP_MAINNET
     ? API_PROXY_UPDATES
     : HERMES_UPDATES
 }
