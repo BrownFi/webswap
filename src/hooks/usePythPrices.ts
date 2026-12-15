@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { apiV2Service } from 'services'
 import { wrappedCurrency } from 'utils/wrappedCurrency'
 import { useVersion } from './useVersion'
+import { isV4 } from 'lib/sdk/constants/addresses'
 
 type Props = {
   chainId: ChainId
@@ -22,7 +23,10 @@ export const usePythPrices = ({ chainId, pair, pairStats, currencyA, currencyB, 
   const tokenA = wrappedCurrency(currencyA ?? undefined, chainId)
   const tokenB = wrappedCurrency(currencyB ?? undefined, chainId)
 
-  const disabled = !tokenA || !tokenB || !chainId
+  // BrownFi V4 has no V2/V3 factory feed registry and no /prices entry: its prices come
+  // with the pool row (pairStats.token0/1.price, from the pool's own oracle feeds) or
+  // from hooks/useV4 (useV4UsdPrices). Nothing below may fire for it.
+  const disabled = !tokenA || !tokenB || !chainId || isV4(version) || isV4(pair?.version)
 
   // Indexer prices come pre-baked in the bulk pair list / detail GraphQL.
   // When both sides are populated, no extra network call is needed.

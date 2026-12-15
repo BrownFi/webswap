@@ -1,6 +1,7 @@
 import { ChainId, Currency, Field, getHermesPrices } from '@brownfi/sdk'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { wrappedCurrency } from 'utils/wrappedCurrency'
+import { isV4 } from 'lib/sdk/constants/addresses'
 
 type Props = {
   chainId: ChainId
@@ -28,7 +29,8 @@ export const useHermesPrices = ({ chainId, currencyA, currencyB, version, enable
   const { data } = useQuery({
     queryKey: ['hermesPrices', chainId, tokenA?.address, tokenB?.address, version],
     queryFn: () => getHermesPrices([tokenA!.address, tokenB!.address], chainId, version),
-    enabled: enabled && !!tokenA && !!tokenB && !!chainId && version >= 2,
+    // V4 pools are priced from their own oracle feeds (hooks/useV4PairStats), not a V2/V3 factory.
+    enabled: enabled && !!tokenA && !!tokenB && !!chainId && version >= 2 && !isV4(version),
     refetchInterval: 15_000,
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: true,

@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
 import { isV3Like } from '@brownfi/sdk'
+import { isV4 } from 'lib/sdk/constants/addresses'
 import { Pair } from '@brownfi/sdk'
 import { BigNumber } from '@ethersproject/bignumber'
 import { useActiveWeb3React } from 'hooks'
@@ -41,8 +42,13 @@ export const useDevStats = ({ pair, pairStats, enabled = true }: Props) => {
   // (pair newly deployed, indexer down, caller didn't pass it) so the RPC
   // fallback kicks in. Format matches the RPC path: lambda/kappa already
   // normalized to decimal fractions; fee is a fraction (e.g. 0.0005 = 0.05%).
+  // A BrownFi V4 pool has none of these V2/V3 parameters (its own are on
+  // pairStats.v4 and rendered by components/pool/V4Params). `version` above is the
+  // APP chain's, so without this guard a V4 pool opened while the app is on a V3
+  // chain would be projected onto the V3 names and read from the wrong factory.
+  const isV4Pool = isV4(pair.version)
   const fromIndexer = useMemo(() => {
-    if (!pairStats) return undefined
+    if (!pairStats || isV4Pool) return undefined
     if (isV3Like(version)) {
       if (pairStats.lambda === undefined && pairStats.kB === undefined) return undefined
       return {
@@ -74,7 +80,7 @@ export const useDevStats = ({ pair, pairStats, enabled = true }: Props) => {
       }
     }
     return undefined
-  }, [pairStats, version])
+  }, [pairStats, version, isV4Pool])
 
   // The indexer is only trusted while it is CURRENT. `updatedAt` is a chain-wide
   // batch stamp, so a stale one means the whole indexer stopped — and config is
@@ -129,7 +135,7 @@ export const useDevStats = ({ pair, pairStats, enabled = true }: Props) => {
   // when fresh values arrive. This way an admin's setLambdaOfPair / etc. is
   // picked up on the next F5, not on the next cache expiry.
   const pairContract = usePairV2Contract(pair.liquidityToken.address)
-  const v2Contract = enabled && version === 2 ? pairContract : null
+  const v2Contract = enabled && version === 2 && !isV4Pool ? pairContract : null
   const v2Disabled = !v2Contract || hasIndexerData
 
   const lambdaCall = useSingleCallResult(v2Contract, 'lambda', undefined, { disabled: v2Disabled })
@@ -171,7 +177,7 @@ export const useDevStats = ({ pair, pairStats, enabled = true }: Props) => {
     // Fallback only — fires when the indexer hasn't shipped this pair yet
     // (just deployed, or backend down). When pairStats is healthy this stays
     // disabled and the entire pool list runs on a single GraphQL request.
-    enabled: enabled && isV3Like(version) && !hasIndexerData,
+    enabled: enabled && isV3Like(version) && !hasIndexerData && !isV4Pool,
     staleTime: 5 * 60 * 1000,
   })
 

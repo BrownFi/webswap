@@ -1,5 +1,5 @@
 import { ChainId } from '@brownfi/sdk'
-import { VERSION, isV3Like, v3UseIndexer } from 'lib/sdk/constants/addresses'
+import { VERSION, isV3Like, isV4, v3UseIndexer } from 'lib/sdk/constants/addresses'
 
 export const graphqlFetcher = async ({
   operationName,
@@ -21,6 +21,10 @@ export const graphqlFetcher = async ({
   // on these chains anyway, so returning no data is the correct answer — and it
   // matches the `res.data ?? null` contract every caller already handles.
   if (isV3Like(version) && !v3UseIndexer(chainId, version)) return null
+  // BrownFi V4 has no indexer at all (pools are read on-chain, hooks/useV4PairStats).
+  // Same answer as above, for the same reason: charts, pair-account and history
+  // queries of the shared pool screens get "no data" instead of hitting /indexer.
+  if (isV4(version)) return null
   if (chainId !== ChainId.BERA_MAINNET) {
     query = query.replace(/stakeLP/g, '')
   }

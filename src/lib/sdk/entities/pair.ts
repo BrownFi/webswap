@@ -1,4 +1,4 @@
-import { isV3Like } from '../constants'
+import { isV3Like, isV4 } from '../constants'
 import JSBI from 'jsbi'
 import invariant from 'tiny-invariant'
 import { getCreate2Address } from '@ethersproject/address'
@@ -323,6 +323,9 @@ function v3QuoteError(err: any): Error {
   return e
 }
 
+/** Stand-in LP token address of a V4 Pair until its builder sets the pool's real LP token. */
+const V4_LP_PLACEHOLDER = '0x0000000000000000000000000000000000000000'
+
 let PAIR_ADDRESS_CACHE: Record<string, Record<string, string>> = {}
 
 export class Pair {
@@ -354,11 +357,15 @@ export class Pair {
     const tokenAmounts: [TokenAmount, TokenAmount] = tokenAmountA.token.sortsBefore(tokenAmountB.token)
       ? [tokenAmountA, tokenAmountB]
       : [tokenAmountB, tokenAmountA]
-    const symbol = version >= 2 ? (isV3Like(version) ? 'BF-V3' : 'BF-V2') : 'BRF-V1'
-    const name = version >= 2 ? (isV3Like(version) ? 'BrownFi V3' : 'BrownFi V2') : 'BrownFi V1'
+    // A V4 pool is a PoolId behind the Core hook, not a CREATE2 pair contract, and its
+    // LP token is a clone deployed per pool: there is no address to derive here. The
+    // caller that builds a V4 Pair (utils/v4PairStats.ts) sets the real LP token.
+    const v4 = isV4(version)
+    const symbol = v4 ? 'BF-V4' : version >= 2 ? (isV3Like(version) ? 'BF-V3' : 'BF-V2') : 'BRF-V1'
+    const name = v4 ? 'BrownFi V4' : version >= 2 ? (isV3Like(version) ? 'BrownFi V3' : 'BrownFi V2') : 'BrownFi V1'
     this.liquidityToken = new Token(
       tokenAmounts[0].token.chainId,
-      Pair.getAddress(tokenAmounts[0].token, tokenAmounts[1].token, version),
+      v4 ? V4_LP_PLACEHOLDER : Pair.getAddress(tokenAmounts[0].token, tokenAmounts[1].token, version),
       18,
       symbol,
       name

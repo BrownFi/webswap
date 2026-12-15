@@ -9,6 +9,7 @@ import dayjs from 'dayjs'
 import { useMemo } from 'react'
 import { apiV2Service } from 'services'
 import { graphqlFetcher } from 'utils/graphql'
+import type { PairStatsV4 } from 'utils/v4PairStats'
 
 type Token = {
   __typename?: 'token'
@@ -62,6 +63,10 @@ export type PairStats = {
   // authoritative base/quote designation — drives display order via
   // shouldReverseDisplay. Undefined on V2.
   quoteTokenIndex?: number
+  // BrownFi V4 only: the pool's identity (PoolId, LP token, Core), access mode and
+  // its own parameters. Its presence also marks a row with NO indexer behind it —
+  // volume / fees / APR are then printed as "--" instead of the 0 they hold.
+  v4?: PairStatsV4
   token0?: Token | null
   token1?: Token | null
 }
@@ -178,7 +183,8 @@ export const usePoolStats = ({ pair, pairStats, enableFetchDetail }: Props) => {
           id: `${account!.toLowerCase()}-${pair.liquidityToken.address.toLowerCase()}`,
         },
       }),
-    enabled: !!enableFetchDetail && !!account && !!pair?.chainId && !!pairStats,
+    // V4 has no indexer, hence no pair-account entity to ask for.
+    enabled: !!enableFetchDetail && !!account && !!pair?.chainId && !!pairStats && !pairStats.v4,
     refetchInterval: 60_000,
     staleTime: 60_000,
   })
