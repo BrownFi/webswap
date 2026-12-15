@@ -33,6 +33,8 @@ const Settings = lazy(() => import('./Admin'))
 const ClmmApp = lazy(() => import('@clmm/ClmmApp'))
 // V4 screens (OP Mainnet). Lazy, so chains without V4 never download them.
 const V4Swap = lazy(() => import('./V4/Swap'))
+const V4Pools = lazy(() => import('./V4/Pools'))
+const V4PoolDetail = lazy(() => import('./V4/PoolDetail'))
 const V4AddLiquidity = lazy(() => import('./V4/AddLiquidity'))
 const V4RemoveLiquidity = lazy(() => import('./V4/RemoveLiquidity'))
 
@@ -119,7 +121,7 @@ export default function App() {
               path="/find"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <V4Gate>
+                  <V4Gate reason="Pool Finder imports V2/V3 pair tokens by address. V4 pools are not pair contracts: every V4 pool, and your position in it, is already listed on the Pools page.">
                     <PoolFinder />
                   </V4Gate>
                 </RouteErrorBoundary>
@@ -129,7 +131,7 @@ export default function App() {
               path="/pool"
               element={
                 <RouteErrorBoundary>
-                  <V4Gate>
+                  <V4Gate v4={<V4Pools />}>
                     <Pool />
                   </V4Gate>
                 </RouteErrorBoundary>
@@ -163,7 +165,7 @@ export default function App() {
               path="/pool/:chainId/:pairAddress"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <V4Gate>
+                  <V4Gate v4={<V4PoolDetail />}>
                     <PoolDetail />
                   </V4Gate>
                 </RouteErrorBoundary>
