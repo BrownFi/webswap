@@ -20,6 +20,7 @@ import {
   INIT_CODE_HASH,
   INIT_CODE_HASH_V1,
   isV3Like,
+  isV4,
   routerV3Gen,
   factoryV3Gen,
 } from '../constants'
@@ -117,12 +118,18 @@ export function isContractWithPrice(chainId: number, version: number): boolean {
   return version === 1 && !!ROUTER_ADDRESS_WITH_PRICE[chainId]
 }
 
+// V4 is not a pair/router protocol: these three getters serve the V2/V3 code
+// paths only. For V4 they answer "no address" (the same '' a V3 lookup gives on a
+// chain without V3) instead of falling through to the V1 maps, so a legacy caller
+// can never pick up a V1 contract for a V4 selection. V4 addresses: lib/sdk/v4.
 export function getRouterAddress(chainId: number, version: number): string {
+  if (isV4(version)) return ''
   if (isV3Like(version)) return routerV3Gen(version)[chainId] ?? ''
   return version === 2 ? ROUTER_ADDRESS[chainId] : ROUTER_ADDRESS_V1[chainId]
 }
 
 export function getFactoryAddress(chainId: number, version: number): string {
+  if (isV4(version)) return ''
   if (isV3Like(version)) return factoryV3Gen(version)[chainId] ?? ''
   return version === 2 ? FACTORY_ADDRESS[chainId] : FACTORY_ADDRESS_V1[chainId]
 }
@@ -136,7 +143,8 @@ export function getInitCodeHash(chainId: number, version: number): string {
   // chains that don't have a V1 entry (e.g. HyperEVM). Fall back to V2's
   // hash; if that's also missing, use zero hash — either way the value is
   // never read by anything that depends on its correctness.
-  if (isV3Like(version)) {
+  // V4 pools are not CREATE2 pairs at all; same placeholder, same reason.
+  if (isV3Like(version) || isV4(version)) {
     // V3-gen pairs use a factory registry, not CREATE2 —
     // the CREATE2 hash is only needed so `new Pair(...)` doesn't crash; the
     // computed address is discarded and overridden with the registry address.

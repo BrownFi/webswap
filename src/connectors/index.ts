@@ -5,6 +5,7 @@ import {
   base as baseChain,
   linea as lineaChain,
   monad as monadChain,
+  optimism as optimismChain,
 } from 'viem/chains'
 
 import { Chain, getDefaultConfig, getDefaultWallets } from '@rainbow-me/rainbowkit'
@@ -18,6 +19,7 @@ import baseIcon from 'assets/images/base.png'
 import lineaIcon from 'assets/images/linea.webp'
 import monadIcon from 'assets/images/monad.png'
 import robinhoodIcon from 'assets/images/robinhood.webp'
+import optimismIcon from 'assets/images/optimism.png'
 
 const overrideChain = ({
   chain,
@@ -145,6 +147,20 @@ const robinhood: Chain = {
   iconUrl: robinhoodIcon,
 }
 
+// OP Mainnet — hosts the BrownFi V4 RC1 trial deployment (lib/sdk/v4). Beta only.
+// The RPC list replaces viem's default instead of appending to it (same reason as
+// Robinhood: the first URL is used until it fails). Keep the order in step with
+// RPC_FALLBACKS in lib/sdk/constants/addresses.ts — the reasoning is written there.
+const optimism: Chain = {
+  ...optimismChain,
+  rpcUrls: {
+    default: {
+      http: ['https://optimism-rpc.publicnode.com', 'https://mainnet.optimism.io', 'https://optimism.drpc.org'],
+    },
+  },
+  iconUrl: optimismIcon,
+}
+
 export const appEnv = import.meta.env.VITE_ENVIRONMENT as 'mainnet' | 'beta' | 'testnet'
 export const isMainnet = appEnv === 'mainnet'
 
@@ -197,6 +213,8 @@ const betaChains: readonly [Chain, ...Chain[]] = [
   monad,
   robinhood,
   hemi,
+  // V4 RC1 trial — beta only, deliberately absent from mainChains.
+  optimism,
 ]
 const testChains: readonly [Chain, ...Chain[]] = [berachain, sepolia]
 

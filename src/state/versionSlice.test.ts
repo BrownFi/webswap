@@ -39,6 +39,12 @@ describe('migrateVersionState', () => {
     }
   })
 
+  it('keeps a V4 selection stored under the current schema as V4', () => {
+    // The same number without the schema field is a legacy V3 selection.
+    expect(migrateVersionState({ version: 4, schema: 2 })).toEqual({ version: VERSION.V4, schema: 2 })
+    expect(migrateVersionState({ version: 4 })).toEqual({ version: VERSION.V3, schema: 2 })
+  })
+
   it('is idempotent', () => {
     for (const version of [1, 2, 3, 4, 7, 'x']) {
       const once = migrateVersionState({ version })
@@ -104,11 +110,17 @@ describe('store boot with a persisted version', () => {
     expect(store.getState().version).toEqual({ version: 3, schema: 2 })
   })
 
-  it('keeps a current-schema 4 as 4 across reloads', () => {
+  it('keeps a V4 selection as V4 across reloads', () => {
     const first = bootStore(JSON.stringify({ version: 2, schema: 2 }))
-    first.dispatch(switchVersion(4))
+    first.dispatch(switchVersion(VERSION.V4))
     const store = bootStore(localStorage.getItem(KEY) as string)
     expect(store.getState().version).toEqual({ version: 4, schema: 2 })
+  })
+
+  it('boots a stored schema-2 V4 selection as V4, not as the legacy V3', () => {
+    const store = bootStore(JSON.stringify({ version: 4, schema: 2 }))
+    expect(store.getState().version).toEqual({ version: VERSION.V4, schema: 2 })
+    expect(JSON.parse(localStorage.getItem(KEY) as string)).toEqual({ version: 4, schema: 2 })
   })
 
   it('uses the initial state when nothing is stored', () => {

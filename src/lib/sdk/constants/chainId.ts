@@ -51,4 +51,5 @@ export const ChainIdHex: Record<number, string> = {
   [ChainId.SEI_MAINNET]: '0x531',
   [ChainId.MONAD]: '0x8f',
   [ChainId.U2U_MAINNET]: '0x27',
+  [ChainId.OP_MAINNET]: '0xa',
 }

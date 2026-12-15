@@ -5,7 +5,7 @@ import { VERSION } from 'lib/sdk/constants/addresses'
 /**
  * Numbering scheme of the persisted `version` value.
  *  - no `schema` field (legacy): 2 = V2, 3 = V3 Pilot (retired), 4 = V3.
- *  - schema 2: the number is the version users see (2 = V2, 3 = V3, …).
+ *  - schema 2: the number is the version users see (2 = V2, 3 = V3, 4 = V4).
  */
 export const VERSION_STATE_SCHEMA = 2
 

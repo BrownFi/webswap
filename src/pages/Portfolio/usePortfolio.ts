@@ -31,6 +31,7 @@ import { useActiveWeb3React } from 'hooks'
 import { ChainId } from '@brownfi/sdk'
 import { ROUTER_ADDRESS, V3_USE_INDEXER, VERSION } from 'lib/sdk/constants/addresses'
 import { availableChains, isBetaApi, isV3Enabled } from 'connectors'
+import { isV4OnlyChain } from 'lib/sdk/v4/addresses'
 import { graphqlFetcher } from 'utils/graphql'
 import { useHermesPricesByFeed } from 'hooks/useHermesPricesByFeed'
 
@@ -112,6 +113,9 @@ const V2_INDEXER_CHAINS: ChainId[] = (isBetaApi
   // now includes V3-only chains (Hemi, Robinhood). Same intent as the explicit
   // beta list: do not fire dead indexer routes on every Portfolio visit.
   .filter((chainId) => !!ROUTER_ADDRESS[chainId])
+  // OP Mainnet still has a ROUTER_ADDRESS entry from a retired V2 deployment, but
+  // the app runs it as a V4-only chain and the /indexer route does not serve it.
+  .filter((chainId) => !isV4OnlyChain(chainId))
 
 // V3 indexer chains — where V3_USE_INDEXER is on (the BE /
 // Goldsky V3 indexer is live). Currently Bera + HyperEVM + Arbitrum.

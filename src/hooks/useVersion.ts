@@ -4,7 +4,8 @@ import { useDispatch, useSelector } from 'react-redux'
 import { switchVersion, versionSelector } from 'state/versionSlice'
 import { useLocation } from 'react-router-dom'
 import { isMainnet, isV3Enabled } from 'connectors'
-import { ROUTER_ADDRESS, ROUTER_ADDRESS_V1, isV3Like, routerV3Gen, hasV3, VERSION, slugToVersion } from 'lib/sdk/constants/addresses'
+import { ROUTER_ADDRESS, ROUTER_ADDRESS_V1, isV3Like, isV4, routerV3Gen, hasV3, VERSION, slugToVersion } from 'lib/sdk/constants/addresses'
+import { isV4OnlyChain } from 'lib/sdk/v4/addresses'
 
 export function useVersion({ chainId, pair }: { chainId: number | undefined | null; pair?: Pair | undefined | null }) {
   const location = useLocation()
@@ -24,8 +25,18 @@ export function useVersion({ chainId, pair }: { chainId: number | undefined | nu
   const urlVersion = useMemo(() => slugToVersion(new URLSearchParams(location.search).get('v')), [location.search])
 
   const [version, isDisabled] = useMemo(() => {
+    // V4-only chains (OP Mainnet, the V4 RC1 trial) are LOCKED to V4, before every
+    // other rule: V4 reads the chain directly, so neither the mainnet lock list nor
+    // the indexer capability below applies. The V2 address maps still carry a
+    // retired OP entry, which is why this cannot be derived from "has no V2 router"
+    // the way the Robinhood rule below is.
+    if (isV4OnlyChain(chainId)) return [VERSION.V4, true]
     // Effective selection: an explicit URL `?v=` slug wins over the stored toggle.
-    const selected = urlVersion ?? stableVersion
+    // V4 exists only on the V4-only chains handled above, so a V4 selection here is
+    // an old `?v=4` link (V3's raw number before the renumbering) or a toggle value
+    // carried over from OP: resolve it to V3 where V3 is deployed, else V2.
+    const requested = urlVersion ?? stableVersion
+    const selected = isV4(requested) ? (hasV3(chainId ?? undefined) ? VERSION.V3 : VERSION.V2) : requested
     // Robinhood (and any future V3-only chain) has NO V2 deployment — it lives only
     // in the V3 maps, not ROUTER_ADDRESS. Force V3 and LOCK the
     // toggle so a stale/default V2 selection can't resolve to a non-existent V2 here.
@@ -115,7 +126,7 @@ export function useVersion({ chainId, pair }: { chainId: number | undefined | nu
     const pairAddr = pair?.liquidityToken.address?.toLowerCase()
     const isPromoted = pairAddr ? promoted.has(pairAddr) : false
 
-    return (version === 2 || isV3Like(version)) && !isPromoted
+    return (version === 2 || isV3Like(version) || isV4(version)) && !isPromoted
   }, [pair?.liquidityToken.address, version])
 
   const enableGraphQL = useMemo(() => {
@@ -136,6 +147,7 @@ export function useVersion({ chainId, pair }: { chainId: number | undefined | nu
     ]
     if (version === 2) return v2Chains.includes(chainId as number)
     if (isV3Like(version)) return !!routerV3Gen(version)[chainId as number]
+    // V4 has no indexer: pools and quotes are read on-chain (hooks/v4).
     return false
   }, [chainId, version])
 

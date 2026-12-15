@@ -84,6 +84,7 @@ const CHAIN_NAMES: Record<number, string> = {
   [ChainId.ARBITRUM_MAINNET]: 'Arbitrum',
   [ChainId.ROBINHOOD_MAINNET]: 'Robinhood',
   [ChainId.HEMI_MAINNET]: 'Hemi',
+  [ChainId.OP_MAINNET]: 'OP Mainnet',
 }
 
 const Page = styled.main`

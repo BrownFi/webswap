@@ -22,6 +22,9 @@ const MULTICALL_NETWORKS: any = {
   [ChainId.MONAD]: '0xcA11bde05977b3631167028862bE2a173976CA11',
   [ChainId.BASE_MAINNET]: '0xcA11bde05977b3631167028862bE2a173976CA11',
   [ChainId.BOBA_MAINNET]: '0xcA11bde05977b3631167028862bE2a173976CA11',
+  // OP Mainnet (V4 RC1 chain). OP-stack: block.number is the L2 block, so the
+  // multicall updater's freshness gate works as-is (no L1_BLOCKNUMBER_CHAINS entry).
+  [ChainId.OP_MAINNET]: '0xcA11bde05977b3631167028862bE2a173976CA11',
 }
 
 export { MULTICALL_ABI, MULTICALL_NETWORKS }

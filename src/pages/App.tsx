@@ -20,6 +20,7 @@ import { RedirectOldRemoveLiquidityPathStructure } from './RemoveLiquidity/redir
 const Swap = lazy(() => import('./Swap'))
 import { OpenClaimAddressModalAndRedirectToSwap, RedirectPathToSwapOnly, RedirectToSwap } from './Swap/redirects'
 import StaticScreen from 'containers/StaticScreen'
+import { V4Gate } from './V4/V4Gate'
 
 const Pool = lazy(() => import('./Pool'))
 const PoolFinder = lazy(() => import('./PoolFinder'))
@@ -101,7 +102,9 @@ export default function App() {
               path="/swap"
               element={
                 <RouteErrorBoundary>
-                  <Swap />
+                  <V4Gate>
+                    <Swap />
+                  </V4Gate>
                 </RouteErrorBoundary>
               }
             />
@@ -112,7 +115,9 @@ export default function App() {
               path="/find"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <PoolFinder />
+                  <V4Gate>
+                    <PoolFinder />
+                  </V4Gate>
                 </RouteErrorBoundary>
               }
             />
@@ -120,7 +125,9 @@ export default function App() {
               path="/pool"
               element={
                 <RouteErrorBoundary>
-                  <Pool />
+                  <V4Gate>
+                    <Pool />
+                  </V4Gate>
                 </RouteErrorBoundary>
               }
             />
@@ -152,7 +159,9 @@ export default function App() {
               path="/pool/:chainId/:pairAddress"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <PoolDetail />
+                  <V4Gate>
+                    <PoolDetail />
+                  </V4Gate>
                 </RouteErrorBoundary>
               }
             />
@@ -161,16 +170,27 @@ export default function App() {
               path="/add"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <AddLiquidity />
+                  <V4Gate>
+                    <AddLiquidity />
+                  </V4Gate>
                 </RouteErrorBoundary>
               }
             />
-            <Route path="/add/:currencyIdA" element={<RedirectOldAddLiquidityPathStructure />} />
+            <Route
+              path="/add/:currencyIdA"
+              element={
+                <V4Gate>
+                  <RedirectOldAddLiquidityPathStructure />
+                </V4Gate>
+              }
+            />
             <Route
               path="/add/:currencyIdA/:currencyIdB"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <RedirectDuplicateTokenIds />
+                  <V4Gate>
+                    <RedirectDuplicateTokenIds />
+                  </V4Gate>
                 </RouteErrorBoundary>
               }
             />
@@ -179,7 +199,9 @@ export default function App() {
               path="/remove/:currencyIdA/:currencyIdB"
               element={
                 <RouteErrorBoundary fallbackPath="/pool">
-                  <RemoveLiquidity />
+                  <V4Gate>
+                    <RemoveLiquidity />
+                  </V4Gate>
                 </RouteErrorBoundary>
               }
             />

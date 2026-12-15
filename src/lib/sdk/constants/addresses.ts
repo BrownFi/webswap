@@ -59,29 +59,40 @@ export const ROUTER_ADDRESS_WITH_PRICE: Record<number, string> = {
 // address/indexer resolution keys on the exact version.
 
 /** Named protocol versions. The internal number matches the name users see
- *  (V2 = 2, V3 = 3). Always use these instead of bare numbers: until the
+ *  (V2 = 2, V3 = 3, V4 = 4). Always use these instead of bare numbers: until the
  *  renumbering V3 was stored as 4, so a literal is easy to get wrong.
  *  Persisted selections from before the renumbering are migrated in
- *  state/versionSlice (migrateVersionState). */
-export const VERSION = { V2: 2, V3: 3 } as const
+ *  state/versionSlice (migrateVersionState).
+ *
+ *  V4 is a different protocol generation (Uniswap v4 hook; pools are a bytes32
+ *  PoolId, not a pair contract). Its addresses, ABIs and readers live in
+ *  lib/sdk/v4 — none of the V2/V3 address maps below apply to it. */
+export const VERSION = { V2: 2, V3: 3, V4: 4 } as const
 
 /** True for a V3-generation version. Use this for BEHAVIOR checks instead of
  *  comparing against the bare number. */
 export const isV3Like = (version: number | undefined | null): boolean => version === VERSION.V3
 
+/** True for V4. V4 is NOT V3-like: it shares none of the pair/router code paths. */
+export const isV4 = (version: number | undefined | null): boolean => version === VERSION.V4
+
 /** User-facing label for a protocol version ("V2", "V3"). */
 export const versionLabel = (version: number | undefined | null): string => `V${version ?? VERSION.V2}`
 
-/** URL slug for a version (`?v=v2`, `?v=v3`). */
+/** URL slug for a version (`?v=v2`, `?v=v3`, `?v=v4`). */
 export const versionToSlug = (version: number | undefined | null): string =>
-  version === VERSION.V3 ? 'v3' : 'v2'
+  version === VERSION.V4 ? 'v4' : version === VERSION.V3 ? 'v3' : 'v2'
 
-/** Parse the `?v=` param back to a numeric version. `v3-official` and the raw
- *  number `4` are what V3 was called before the renumbering — both stay as
- *  aliases so old links keep opening V3. Returns undefined for anything else →
- *  caller falls back to the toggle. */
+/** Parse the `?v=` param back to a numeric version. `v3-official` is what V3
+ *  was called before the renumbering and stays as an alias so old links keep
+ *  opening V3. The raw number `4` now means V4, like every other raw number
+ *  means the version users see. Links written before the slugs existed used
+ *  `?v=4` for V3; those still open V3, because useVersion resolves a V4
+ *  selection on a chain without V4 to V3 where V3 is deployed. Returns
+ *  undefined for anything else → caller falls back to the toggle. */
 export const slugToVersion = (slug: string | null | undefined): number | undefined => {
-  if (slug === 'v3' || slug === 'v3-official' || slug === '3' || slug === '4') return VERSION.V3
+  if (slug === 'v4' || slug === '4') return VERSION.V4
+  if (slug === 'v3' || slug === 'v3-official' || slug === '3') return VERSION.V3
   if (slug === 'v2' || slug === '2') return VERSION.V2
   return undefined
 }
@@ -328,7 +339,7 @@ export const RPC_URLS: Record<number, string> = {
   [ChainId.LINEA_MAINNET]: 'https://rpc.linea.build',
   [ChainId.SEI_MAINNET]: 'https://evm-rpc.sei-apis.com',
   [ChainId.MONAD]: 'https://rpc.monad.xyz',
-  [ChainId.OP_MAINNET]: 'https://optimism.llamarpc.com',
+  [ChainId.OP_MAINNET]: 'https://optimism-rpc.publicnode.com',
   [ChainId.BOBA_MAINNET]: 'https://mainnet.boba.network',
 }
 
@@ -368,4 +379,17 @@ export const RPC_FALLBACKS: Record<number, string[]> = {
   [ChainId.LINEA_MAINNET]: ['https://rpc.linea.build', 'https://1rpc.io/linea', 'https://linea.drpc.org'],
   [ChainId.SEI_MAINNET]: ['https://evm-rpc.sei-apis.com', 'https://sei.drpc.org', 'https://sei-evm-rpc.publicnode.com'],
   [ChainId.MONAD]: ['https://rpc.monad.xyz', 'https://rpc3.monad.xyz'],
+  // OP Mainnet (BrownFi V4 RC1). Measured 2026-12-15 with eth_blockNumber:
+  // publicnode ~0.2 s, drpc ~0.2 s, the official node ~0.45 s (llamarpc, the old
+  // single entry, no longer connects). The official node still goes SECOND, ahead of
+  // the faster drpc, because of eth_getLogs — V4 pools are discovered from Core's
+  // PoolRegistered logs: publicnode refuses ranges that reach back past its recent
+  // window ("Archive requests require a personal token"), the official node serves
+  // 10,000 blocks per call, and drpc's free plan caps a range at 100 blocks. All
+  // three serve eth_call, including the balance state override the V4 quote uses.
+  [ChainId.OP_MAINNET]: [
+    'https://optimism-rpc.publicnode.com',
+    'https://mainnet.optimism.io',
+    'https://optimism.drpc.org',
+  ],
 }
