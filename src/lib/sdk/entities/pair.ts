@@ -336,11 +336,17 @@ export class Pair {
   static getAddress(tokenA: Token, tokenB: Token, version: number): string {
     const tokens = tokenA.sortsBefore(tokenB) ? [tokenA, tokenB] : [tokenB, tokenA]
 
-    if (PAIR_ADDRESS_CACHE?.[tokens[0].address]?.[tokens[1].address] === undefined) {
+    // The address depends on the factory and init code hash, which differ per chain
+    // AND per version, so both are part of the key. Keyed on the token pair alone,
+    // the first version asked for won: after any V3 screen had built a Pair for the
+    // same two tokens, the V2 remove-liquidity page (`?v=v2`, reached without a
+    // reload) read the wrong contract and showed a V2 LP holder a zero balance.
+    const key = `${tokenA.chainId}:${version}:${tokens[0].address}`
+    if (PAIR_ADDRESS_CACHE?.[key]?.[tokens[1].address] === undefined) {
       PAIR_ADDRESS_CACHE = {
         ...PAIR_ADDRESS_CACHE,
-        [tokens[0].address]: {
-          ...PAIR_ADDRESS_CACHE?.[tokens[0].address],
+        [key]: {
+          ...PAIR_ADDRESS_CACHE?.[key],
           [tokens[1].address]: getCreate2Address(
             getFactoryAddress(tokenA.chainId, version),
             keccak256(['bytes'], [pack(['address', 'address'], [tokens[0].address, tokens[1].address])]),
@@ -350,7 +356,7 @@ export class Pair {
       }
     }
 
-    return PAIR_ADDRESS_CACHE[tokens[0].address][tokens[1].address]
+    return PAIR_ADDRESS_CACHE[key][tokens[1].address]
   }
 
   constructor(tokenAmountA: TokenAmount, tokenAmountB: TokenAmount, version: number) {

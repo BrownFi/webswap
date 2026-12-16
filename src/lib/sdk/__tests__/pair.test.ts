@@ -83,3 +83,35 @@ describe('Token', () => {
     expect(t2.sortsBefore(t1)).toBe(false)
   })
 })
+
+// BrownFi V2 is archived, but its pairs still hold user liquidity: the remove page
+// (`/remove/<a>/<b>?v=v2`) finds the pair by deriving its CREATE2 address. These are
+// real V2 pairs, as listed by each V2 factory's allPairs() on 2026-12-16.
+describe('Pair.getAddress for archived V2 pairs', () => {
+  const linea = 59144
+  const usdc = new Token(linea, '0x176211869cA2b568f2A7D4EE941E073a821EE1ff', 6, 'USDC')
+  const weth = new Token(linea, '0xe5D7C2a44FfDDf6b295A15c148167daaAf5Cf34f', 18, 'WETH')
+  const LINEA_V2_USDC_WETH = '0xA87E2c65F2b79164bab690Ec6808431D8c419598'
+
+  it('derives the on-chain V2 pair address', () => {
+    expect(Pair.getAddress(usdc, weth, 2)).toBe(LINEA_V2_USDC_WETH)
+    expect(Pair.getAddress(weth, usdc, 2)).toBe(LINEA_V2_USDC_WETH)
+
+    const monad = 143
+    const wmon = new Token(monad, '0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A', 18, 'WMON')
+    const monUsdc = new Token(monad, '0x754704Bc059F8C67012fEd69BC8A327a5aafb603', 6, 'USDC')
+    expect(Pair.getAddress(wmon, monUsdc, 2)).toBe('0x5F8Aaea475984Bbf17a7B29092c9CB791453E765')
+  })
+
+  it('is not affected by a V3 lookup of the same two tokens made first', () => {
+    // The cache used to be keyed on the token pair alone, so whichever version
+    // asked first decided the address for every later version.
+    const a = new Token(linea, '0x176211869cA2b568f2A7D4EE941E073a821EE1ff', 6, 'USDC')
+    const b = new Token(linea, '0xA219439258ca9da29E9Cc4cE5596924745e12B93', 6, 'USDT')
+    const v3First = Pair.getAddress(a, b, 3)
+    const v2 = Pair.getAddress(a, b, 2)
+    expect(v2).toBe('0x4EDE02365c2564422Ff3Fc297000fAb082453D7c')
+    expect(v2).not.toBe(v3First)
+    expect(Pair.getAddress(a, b, 3)).toBe(v3First)
+  })
+})
