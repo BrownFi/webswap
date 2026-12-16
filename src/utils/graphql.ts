@@ -8,8 +8,9 @@ export const graphqlFetcher = async ({
 }: {
   operationName: string
   query: string
-  // `variables.version` (optional) routes the query: a V3 version → /indexer/v3,
-  // otherwise → /indexer. Both `chainId` and `version` are stripped before send.
+  // `variables.version` says which protocol version is asked about. Only V3 has an
+  // indexer (/indexer/v3); every other version gets "no data" without a request.
+  // Both `chainId` and `version` are stripped before send.
   variables: object
 }) => {
   const { chainId, version, ...restVar } = variables as { chainId: number; version?: number }
@@ -25,6 +26,12 @@ export const graphqlFetcher = async ({
   // Same answer as above, for the same reason: charts, pair-account and history
   // queries of the shared pool screens get "no data" instead of hitting /indexer.
   if (isV4(version)) return null
+  // BrownFi V1/V2 are archived: their indexer (VITE_API_URL/indexer, no /v3) answers
+  // HTTP 500 on every chain. Nothing may be sent there — a missing or unknown
+  // version included, since that is where such a query used to be routed. Callers
+  // already handle null ("no data"); V2 screens show an archived state and read
+  // LP balances on-chain instead.
+  if (!isV3Like(version)) return null
   if (chainId !== ChainId.BERA_MAINNET) {
     query = query.replace(/stakeLP/g, '')
   }
@@ -32,7 +39,6 @@ export const graphqlFetcher = async ({
   // - V3: VITE_API_URL/indexer/v3 (BE multi-chain indexer), unless
   //   VITE_INDEXER_V3_URL is set — an optional Bera override pointing at the
   //   Goldsky subgraph for the v3-final factory 0x6Ccf36d3.
-  // - V2 always uses VITE_API_URL/indexer.
   const V3_INDEXER_OVERRIDE: Record<number, string | undefined> = {
     [ChainId.BERA_MAINNET]: import.meta.env.VITE_INDEXER_V3_URL,
   }
@@ -40,7 +46,7 @@ export const graphqlFetcher = async ({
   const useOverride = !!override && v3UseIndexer(chainId, version)
   const url = useOverride
     ? override
-    : `${import.meta.env.VITE_API_URL}${isV3Like(version) ? '/indexer/v3' : '/indexer'}?chainId=${chainId}`
+    : `${import.meta.env.VITE_API_URL}/indexer/v3?chainId=${chainId}`
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), 10_000)
   try {

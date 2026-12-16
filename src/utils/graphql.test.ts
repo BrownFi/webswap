@@ -46,19 +46,42 @@ describe('graphqlFetcher V3 indexer gating', () => {
     expect(result).toEqual({ pair: { id: '0xabc' } })
   })
 
-  it('leaves non-V3 queries alone', async () => {
-    const fetchSpy = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ data: { pairs: [] } }),
-    })
+  it('always posts to /indexer/v3', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: {} }) })
     vi.stubGlobal('fetch', fetchSpy)
 
     await graphqlFetcher({
-      operationName: 'PairList',
-      query: 'query PairList { pairs { id } }',
-      variables: { chainId: ChainId.HEMI_MAINNET, version: VERSION.V2 },
+      operationName: 'Pair',
+      query: QUERY,
+      variables: { chainId: ChainId.ARBITRUM_MAINNET, version: VERSION.V3, id: '0xabc' },
     })
 
-    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(String(fetchSpy.mock.calls[0][0])).toMatch(/\/indexer\/v3\?chainId=42161$/)
+  })
+})
+
+// BrownFi V1/V2 are archived: their indexer (/indexer, no /v3) answers HTTP 500 on
+// every chain. No query may reach it, whichever screen still asks.
+describe('graphqlFetcher with the V2 indexer archived', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('makes no request for V1, V2, V4, or a missing or unknown version', async () => {
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+
+    for (const chainId of [ChainId.BERA_MAINNET, ChainId.ARBITRUM_MAINNET, ChainId.MONAD, ChainId.HEMI_MAINNET]) {
+      for (const version of [1, VERSION.V2, VERSION.V4, undefined, 0, 99]) {
+        const result = await graphqlFetcher({
+          operationName: 'PairList',
+          query: 'query PairList { pairs { id } }',
+          variables: { chainId, version },
+        })
+        expect(result).toBeNull()
+      }
+    }
+
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 })
