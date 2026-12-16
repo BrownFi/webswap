@@ -24,7 +24,7 @@ import { fetchProtocolStats, ProtocolStats } from 'services/protocolStatsService
 import { getCompetitor, competitorLookupKey, CompetitorPairData } from 'services/competitors'
 import { usePairs } from 'data/Reserves'
 import { useV3PoolsOnChain } from 'hooks/useV3PoolsOnChain'
-import { v3UseIndexer as v3UseIndexerFn, isV3Like, isV4 } from 'lib/sdk/constants/addresses'
+import { v3UseIndexer as v3UseIndexerFn, isV3Like, isV4, VERSION } from 'lib/sdk/constants/addresses'
 import { useV4PairStatsList } from 'hooks/useV4PairStats'
 import { v4PairFromStats } from 'utils/v4PairStats'
 import { useDefaultTokens } from 'state/lists/hooks'
@@ -138,7 +138,8 @@ export default function Pool() {
     gcTime: 30 * 60_000,
   })
 
-  // V2 always hits the indexer. V3 routing is gated on v3UseIndexer:
+  // V2 is archived and never queried (enableGraphQL is false for it; the chain
+  // shows an archived notice instead). V3 routing is gated on v3UseIndexer:
   // - true (default once /indexer/v3 tracks the current factory): indexer
   // - false (current beta state, fresh v3-final factory not yet indexed):
   //   on-chain reads via useV3PoolsOnChain
@@ -155,7 +156,7 @@ export default function Pool() {
         query: isV3Like(version) ? LIST_ALL_PAIRS_V3 : LIST_ALL_PAIRS,
         variables: { chainId, version },
       }),
-    enabled: enableGraphQL && (!isV3Like(version) || v3UseIndexer),
+    enabled: enableGraphQL && isV3Like(version) && v3UseIndexer,
     refetchInterval: 60_000,
     staleTime: 60_000,
   })
@@ -478,7 +479,24 @@ export default function Pool() {
             ) : hasPoolSource && (v4 ? isLoadingV4 : isV3Like(version) && !v3UseIndexer ? isLoadingOnChainV3 : isLoadingPairs) ? (
               <PairListSkeleton showAnnualizedReturn={v3Layout} showCompetitor={enableCompetitor} competitorName={competitor?.name} />
             ) : !hasPoolSource ? (
-              <OnChainLiquidityPositions />
+              <>
+                {/* A chain whose only BrownFi deployment is V2 (no V3, no V4). V2 is
+                    archived and has no indexer, so there is no pool list to show —
+                    only the wallet's own LP positions, read on-chain below. */}
+                {version === VERSION.V2 && (
+                  <EmptyProposals>
+                    <TYPE.body color="#FBFBFD" textAlign="center" fontWeight={600}>
+                      BrownFi V2 is archived
+                    </TYPE.body>
+                    <TYPE.body color={'#978A80'} textAlign="center" mt={2}>
+                      This network only has BrownFi V2 pools. They are no longer listed or routed, and their stats are
+                      no longer available. Your V2 liquidity is read on-chain and can still be withdrawn below or from
+                      Portfolio.
+                    </TYPE.body>
+                  </EmptyProposals>
+                )}
+                <OnChainLiquidityPositions />
+              </>
             ) : (
               <EmptyProposals>
                 <TYPE.body color={'#978A80'} textAlign="center">

@@ -18,7 +18,7 @@ import { useDevStats } from 'hooks/useDevStats'
 import { useV3PoolOnChain } from 'hooks/useV3PoolsOnChain'
 import { useOracleThresholds } from 'hooks/useOracleThresholds'
 import { useVersion } from 'hooks/useVersion'
-import { v3UseIndexer as v3UseIndexerFn, isV3Like, isV4, versionLabel, slugToVersion } from 'lib/sdk/constants/addresses'
+import { v3UseIndexer as v3UseIndexerFn, isV3Like, isV4, versionLabel, slugToVersion, VERSION } from 'lib/sdk/constants/addresses'
 import { useV4PairStats } from 'hooks/useV4PairStats'
 import { PrivatePoolTag, V4Params, shortenPoolId } from 'components/pool/V4Params'
 import { v4AddPath, v4SwapPath } from 'utils/v4Links'
@@ -125,19 +125,21 @@ export default function PoolDetail() {
   const { pairAddress, chainId: chainIdParam } = useParams<{ pairAddress: string; chainId: string }>()
   const chainId = Number(chainIdParam)
   const [searchParams] = useSearchParams()
-  const { version: reduxVersion } = useVersion({ chainId })
-  // Version precedence: explicit `?v=` slug from URL > Redux toggle. Pool list
-  // and Portfolio links include the version (e.g. ?v=v3) so a V2 pool
-  // always queries /indexer and a V3 pool always queries /indexer/v3,
-  // regardless of the header toggle. No `?v=` falls back to the toggle.
-  const urlVersion = slugToVersion(searchParams.get('v'))
-  const version = urlVersion ?? reduxVersion
+  // The version is resolved by useVersion for the chain IN THE URL: V4 on OP, V3
+  // wherever V3 is deployed, V2 only on chains that never got V3.
+  const { version } = useVersion({ chainId })
+  // BrownFi V2 is archived — its indexer is gone, and this page is built from
+  // indexer data. Two ways to land on a V2 pool: an old `?v=v2` link (Portfolio and
+  // the pool list used to write them), or any pool on a V2-only chain. Neither is
+  // looked up: a V2 pair address means nothing to the V3 indexer, so the honest
+  // answer is the archived notice below rather than "Pool not found".
+  const archivedV2 = !isV4(version) && (slugToVersion(searchParams.get('v')) === VERSION.V2 || !isV3Like(version))
   // Per-chain V3 indexer toggle. See constants/addresses.ts. Keyed on the
   // resolved version so each version picks its own indexer.
   const v3UseIndexer = v3UseIndexerFn(chainId, version)
 
-  // V2 → indexer. V3 → indexer or on-chain depending on v3UseIndexer
-  // (constants/addresses.ts). Same single-flag pattern as the pool list.
+  // V3 → indexer or on-chain depending on v3UseIndexer (constants/addresses.ts).
+  // Same single-flag pattern as the pool list. V2 is archived: never queried.
   const { data: pairRes, isLoading } = useQuery<{ pair: PairRaw | null }>({
     queryKey: ['pairDetail', chainId, pairAddress, version],
     queryFn: () =>
@@ -146,7 +148,7 @@ export default function PoolDetail() {
         query: isV3Like(version) ? GET_PAIR_V3 : GET_PAIR,
         variables: { chainId, version, id: pairAddress?.toLowerCase() },
       }),
-    enabled: !!pairAddress && !!chainId && (!isV3Like(version) || v3UseIndexer),
+    enabled: !!pairAddress && !!chainId && !archivedV2 && isV3Like(version) && v3UseIndexer,
     staleTime: 60_000,
   })
 
@@ -154,7 +156,7 @@ export default function PoolDetail() {
     chainId,
     version,
     pairAddress,
-    isV3Like(version) && !v3UseIndexer,
+    !archivedV2 && isV3Like(version) && !v3UseIndexer,
   )
 
   // BrownFi V4: the `:pairAddress` segment is the bytes32 PoolId and there is no
@@ -228,15 +230,30 @@ export default function PoolDetail() {
         ← Back to pools
       </Link>
 
-      {(v4 ? isV4Loading : isLoading || (isV3Like(version) && !v3UseIndexer && isOnChainLoading)) && <PoolDetailSkeleton />}
+      {archivedV2 && (
+        <div style={{ padding: '80px 0', textAlign: 'center', color: '#978A80', fontFamily: 'Inter', lineHeight: 1.6 }}>
+          <div style={{ color: '#FBFBFD', fontSize: '18px', fontWeight: 600, marginBottom: 8 }}>BrownFi V2 is archived</div>
+          This is a V2 pool. V2 pools are no longer listed or routed, and their stats and charts are no longer available.
+          <br />
+          Still holding V2 LP tokens? They can be withdrawn at any time from{' '}
+          <Link to="/portfolio" style={{ color: '#D8A072' }}>
+            Portfolio
+          </Link>
+          .
+        </div>
+      )}
 
-      {!(v4 ? isV4Loading : isLoading || (isV3Like(version) && !v3UseIndexer && isOnChainLoading)) && !pair && (
+      {!archivedV2 && (v4 ? isV4Loading : isLoading || (isV3Like(version) && !v3UseIndexer && isOnChainLoading)) && (
+        <PoolDetailSkeleton />
+      )}
+
+      {!archivedV2 && !(v4 ? isV4Loading : isLoading || (isV3Like(version) && !v3UseIndexer && isOnChainLoading)) && !pair && (
         <div style={{ padding: '80px 0', textAlign: 'center', color: '#978A80', fontFamily: 'Inter' }}>
           Pool not found.
         </div>
       )}
 
-      {pair && pairRaw && pairAddress && (
+      {!archivedV2 && pair && pairRaw && pairAddress && (
         <PoolDetailInner pair={pair} pairRaw={pairRaw} pairAddress={pairAddress} chainId={chainId} />
       )}
     </div>
