@@ -11,9 +11,9 @@
  * merge by descending USD value. Each row carries its chainId so the
  * UI badge can show the chain icon.
  *
- * V2 chains = the app's supported set (availableChains) so the list can't
- * drift out of sync. V3 = the chains where the V3
- * indexer is live (V3_USE_INDEXER). Per-chain failures are tolerated.
+ * V3 = the chains where the V3 indexer is live (V3_USE_INDEXER). Per-chain
+ * failures are tolerated. V2 is archived and has no indexer; see
+ * useArchivedV2Positions for the on-chain list of V2 LP tokens still held.
  *
  * Sui is excluded — different account model, different indexer (when
  * it ships), and zero positions exist there today. Added separately
@@ -29,9 +29,8 @@ import { useMemo } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useActiveWeb3React } from 'hooks'
 import { ChainId } from '@brownfi/sdk'
-import { ROUTER_ADDRESS, V3_USE_INDEXER, VERSION } from 'lib/sdk/constants/addresses'
-import { availableChains, isBetaApi, isV3Enabled } from 'connectors'
-import { isV4OnlyChain } from 'lib/sdk/v4/addresses'
+import { V3_USE_INDEXER, VERSION } from 'lib/sdk/constants/addresses'
+import { availableChains, isV3Enabled } from 'connectors'
 import { graphqlFetcher } from 'utils/graphql'
 import { useHermesPricesByFeed } from 'hooks/useHermesPricesByFeed'
 
@@ -94,28 +93,9 @@ const HEMI_POSITIONS_QUERY = `
   }
 `
 
-// Wallet-supported chains and indexed chains are different capabilities. Keep
-// beta's V2 list explicit so dead indexer routes do not fire on every visit.
-const BETA_V2_INDEXER_CHAINS: ChainId[] = [
-  ChainId.BASE_MAINNET,
-  ChainId.ARBITRUM_MAINNET,
-  ChainId.LINEA_MAINNET,
-  ChainId.MONAD,
-  ChainId.SEI_MAINNET,
-]
-const V2_INDEXER_CHAINS: ChainId[] = (isBetaApi
-  ? BETA_V2_INDEXER_CHAINS
-  : availableChains.map((c) => c.id as ChainId)
-)
-  .filter((chainId) => availableChains.some((chain) => chain.id === chainId))
-  // A chain with no V2 router never had V2 pools, so its /indexer route answers
-  // HTTP 500 — the prod branch above derives from the wallet chain list, which
-  // now includes V3-only chains (Hemi, Robinhood). Same intent as the explicit
-  // beta list: do not fire dead indexer routes on every Portfolio visit.
-  .filter((chainId) => !!ROUTER_ADDRESS[chainId])
-  // OP Mainnet still has a ROUTER_ADDRESS entry from a retired V2 deployment, but
-  // the app runs it as a V4-only chain and the /indexer route does not serve it.
-  .filter((chainId) => !isV4OnlyChain(chainId))
+// BrownFi V2 is archived: its indexer answers HTTP 500 on every chain, so no V2
+// query is part of the fan-out any more. LP tokens still held in V2 pools are
+// found on-chain instead (useArchivedV2Positions) and listed in their own section.
 
 // V3 indexer chains — where V3_USE_INDEXER is on (the BE /
 // Goldsky V3 indexer is live). Currently Bera + HyperEVM + Arbitrum.
@@ -137,11 +117,11 @@ export interface PortfolioPair {
 }
 
 /** Protocol versions the portfolio reads from an indexer. */
-type IndexerVersion = typeof VERSION.V2 | typeof VERSION.V3
+type IndexerVersion = typeof VERSION.V3
 
 export interface PortfolioPosition {
   id: string
-  /** Source indexer version. UI shows "V2" / "V3" badge from this. */
+  /** Source indexer version. UI shows the version badge from this. */
   version: IndexerVersion | 'hemi'
   /** EVM chainId this position lives on. UI shows chain icon from this. */
   chainId: ChainId
@@ -331,13 +311,12 @@ export function usePortfolio(): PortfolioResult {
     refetchOnWindowFocus: true,
   })
 
-  // Build the full fan-out: every V2 indexer chain + every V3 indexer chain.
+  // Build the full fan-out: every V3 indexer chain (V2 is archived, see above).
   // The same wallet address works across all EVM chains, so we fire one
   // query per (chain, version) combo unconditionally — staleTime keeps the
   // network cost reasonable.
   const tasks: FetchTask[] = useMemo(
     () => [
-      ...V2_INDEXER_CHAINS.map((chainId) => ({ chainId, version: VERSION.V2 })),
       ...V3_INDEXER_CHAINS.map((chainId) => ({ chainId, version: VERSION.V3 })),
     ],
     [],

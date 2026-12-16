@@ -1,4 +1,4 @@
-import { versionLabel, versionToSlug } from 'lib/sdk/constants/addresses'
+import { VERSION, versionLabel, versionToSlug } from 'lib/sdk/constants/addresses'
 import { isV3Like } from '@brownfi/sdk'
 /**
  * My Portfolio page — ALL-CHAIN view of the connected user's LP positions,
@@ -6,8 +6,10 @@ import { isV3Like } from '@brownfi/sdk'
  * positions (lp = 0 but historical PnL exists) live in a collapsed section
  * underneath the active list.
  *
- * Data comes from `usePortfolio`, which fans out V2 + V3 indexer queries across
- * every indexer chain and merges by descending USD value. Each row carries its
+ * Data comes from `usePortfolio`, which fans out V3 indexer queries across
+ * every indexer chain and merges by descending USD value. BrownFi V2 is archived
+ * (no indexer): LP tokens still held there are read on-chain and listed in their
+ * own section at the bottom, each with a link to withdraw. Each row carries its
  * chain + version badge so the unified list tells the user where each position
  * lives — no chain-switching needed.
  */
@@ -24,6 +26,8 @@ import { EmptyProposals, PageWrapper, TitleRow } from 'pages/Pool/styleds'
 import { TYPE } from 'theme'
 import { Flex } from 'components/Rebass'
 import { usePortfolio, type PortfolioPosition } from './usePortfolio'
+import { useArchivedV2Positions, type ArchivedV2Position } from './useArchivedV2Positions'
+import { useChainGuard } from 'hooks/useChainGuard'
 import { formatNumber } from 'utils/prices'
 
 const labelStyle = { fontFamily: 'Inter', fontSize: '12px', fontWeight: 500, color: '#978A80' } as const
@@ -305,6 +309,135 @@ function PositionRow({ position }: { position: PortfolioPosition }) {
   )
 }
 
+// Compact token amount for the archived rows: enough digits to recognise the
+// position, never a rounded-to-zero "0".
+function fmtAmount(value: string): string {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n === 0) return '0'
+  if (n < 0.000001) return '<0.000001'
+  return formatNumber(n, { maximumFractionDigits: n >= 1 ? 4 : 6 })
+}
+
+function ArchivedV2Row({ position }: { position: ArchivedV2Position }) {
+  const navigate = useNavigate()
+  const { chainId, token0, token1 } = position
+  const chainMeta = useMemo(() => availableChains.find((c) => c.id === chainId), [chainId])
+  const { matches, targetChainName, switchToTarget, isSwitching } = useChainGuard(chainId)
+  const c0 = useMemo(
+    () => new Token(chainId, checksumAddress(token0.address as Address), token0.decimals, token0.symbol),
+    [chainId, token0],
+  )
+  const c1 = useMemo(
+    () => new Token(chainId, checksumAddress(token1.address as Address), token1.decimals, token1.symbol),
+    [chainId, token1],
+  )
+  const sharePct = position.share * 100
+
+  return (
+    <div
+      className="flex items-center max-md:flex-wrap max-md:gap-2"
+      style={{ padding: '16px', gap: '8px', minHeight: '60px', background: '#1E1915', borderRadius: '8px', marginBottom: '8px' }}
+    >
+      <div className="flex items-center gap-3 min-w-0 max-md:w-full" style={{ flex: 2 }}>
+        <DoubleCurrencyLogo currency0={c0} currency1={c1} size={32} chainId={chainId} />
+        <div className="flex flex-col min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span style={{ fontFamily: 'Inter', fontSize: '15px', fontWeight: 600, color: '#FBFBFD' }}>
+              {token0.symbol}/{token1.symbol}
+            </span>
+            <span
+              style={{
+                padding: '2px 6px',
+                borderRadius: '6px',
+                border: '1px solid rgba(255, 255, 255, 0.10)',
+                fontFamily: 'Inter',
+                fontSize: '10px',
+                fontWeight: 600,
+                color: '#CFC7C1',
+                letterSpacing: '0.04em',
+              }}
+            >
+              V2 · Archived
+            </span>
+            {chainMeta && (
+              <span style={{ fontFamily: 'Inter', fontSize: '10px', fontWeight: 600, color: '#CFC7C1', letterSpacing: '0.02em' }}>
+                {chainMeta.name}
+              </span>
+            )}
+          </div>
+          <span style={{ ...labelStyle, marginTop: '2px' }}>
+            {fmtAmount(position.amount0)} {token0.symbol} + {fmtAmount(position.amount1)} {token1.symbol}
+            {sharePct > 0 ? ` · ${sharePct < 0.01 ? '<0.01' : sharePct.toFixed(2)}% of pool` : ''}
+          </span>
+        </div>
+      </div>
+      <div className="max-md:w-full" style={{ flex: 1, textAlign: 'right' }}>
+        <button
+          type="button"
+          onClick={async () => {
+            // The remove page works on the wallet's chain, so get there first.
+            if (!matches) {
+              await switchToTarget()
+              return
+            }
+            // `?v=v2` is what keeps the remove page on the V2 pair + V2 router.
+            navigate(`/remove/${token0.address}/${token1.address}?v=${versionToSlug(VERSION.V2)}`)
+          }}
+          disabled={isSwitching}
+          style={{
+            background: '#985C2A',
+            border: 'none',
+            borderRadius: '8px',
+            padding: '8px 14px',
+            fontFamily: 'Inter',
+            fontSize: '14px',
+            fontWeight: 500,
+            color: '#FFFFFF',
+            cursor: isSwitching ? 'wait' : 'pointer',
+            opacity: isSwitching ? 0.7 : 1,
+          }}
+        >
+          {matches ? 'Withdraw' : `Switch to ${targetChainName}`}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// BrownFi V2 is archived. This section replaces the V2 rows the indexer used to
+// feed: it lists the V2 LP tokens the wallet still holds, read on-chain, so they
+// can always be withdrawn. No USD value / PnL / APR — those needed the indexer.
+function ArchivedV2Section() {
+  const { positions, isLoading, failedChainIds } = useArchivedV2Positions()
+  const failedNames = failedChainIds.map((id) => availableChains.find((c) => c.id === id)?.name ?? String(id))
+
+  return (
+    <div className="mt-4">
+      <div style={{ fontFamily: 'Inter', fontSize: '14px', fontWeight: 600, color: '#FBFBFD', padding: '8px 0 2px' }}>
+        BrownFi V2 (archived)
+      </div>
+      <div style={{ ...labelStyle, fontSize: '13px', lineHeight: '1.5', paddingBottom: '10px', maxWidth: 760 }}>
+        V2 is archived: its pools are no longer listed or routed, and value, PnL and history are no longer tracked.
+        LP tokens still held in V2 pools are read directly from the chain and can be withdrawn here. LP staked in a
+        reward vault is not shown; unstake it first.
+      </div>
+      {positions.map((p) => (
+        <ArchivedV2Row key={`${p.chainId}-${p.pairAddress}`} position={p} />
+      ))}
+      {isLoading ? (
+        <div style={{ ...labelStyle, fontSize: '13px' }}>Checking V2 pools on-chain…</div>
+      ) : positions.length === 0 && failedNames.length === 0 ? (
+        <div style={{ ...labelStyle, fontSize: '13px' }}>No V2 LP tokens found in this wallet.</div>
+      ) : null}
+      {failedNames.length > 0 && (
+        <div style={{ ...labelStyle, fontSize: '13px', color: '#FF7A95' }}>
+          Could not read V2 pools on {failedNames.join(', ')}. Positions there are unknown, not absent; reload to try again.
+        </div>
+      )}
+    </div>
+  )
+}
+
 function TableHeader() {
   return (
     <div
@@ -574,6 +707,8 @@ export default function Portfolio() {
                   )}
                 </div>
               )}
+
+              <ArchivedV2Section />
             </>
           )}
         </AutoColumn>
