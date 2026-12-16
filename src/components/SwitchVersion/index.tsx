@@ -14,14 +14,14 @@ const SwitchVersion = ({ isMobile }: Props) => {
   // Highlight the EFFECTIVE version (useVersion already falls back to a
   // chain-supported one), not the raw stored appVersion. Otherwise, switching
   // to a chain that lacks the stored version left the toggle with nothing
-  // selected while the pool list correctly showed the fallback (V2).
+  // selected while the pool list correctly showed the fallback.
   const { version, isDisabled, switchVersion } = useVersion({ chainId })
 
-  // Build from the deployment tables: V2, plus V3 where it is deployed.
-  const options: Option[] = [
-    { label: 'V2', version: VERSION.V2 },
-    ...(hasV3(chainId) ? [{ label: 'V3', version: VERSION.V3 }] : []),
-  ]
+  // Build from the deployment tables: the LIVE versions a user can pick between.
+  // BrownFi V2 is archived and no longer offered, which leaves V3 alone on every
+  // chain that has it — and a one-option toggle is not rendered (see below). The
+  // component stays so a second live version on a chain only needs an entry here.
+  const options: Option[] = hasV3(chainId) ? [{ label: 'V3', version: VERSION.V3 }] : []
 
   const handleSelect = (v: number) => {
     if (isDisabled || v === version) return

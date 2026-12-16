@@ -22,13 +22,19 @@ describe('migrateVersionState', () => {
     expect(migrateVersionState({ version: 2 })).toEqual({ version: 2, schema: 2 })
   })
 
-  it('falls back to V2 for anything unknown', () => {
+  it('falls back to V3 for anything unknown (V2 is archived)', () => {
     for (const version of [0, 5, 99, -1, 2.5, NaN, '4', '3', null, undefined, {}]) {
-      expect(migrateVersionState({ version })).toEqual(current(VERSION.V2))
+      expect(migrateVersionState({ version })).toEqual(current(VERSION.V3))
     }
     for (const persisted of [undefined, null, 4, 'v3', []]) {
-      expect(migrateVersionState(persisted)).toEqual(current(VERSION.V2))
+      expect(migrateVersionState(persisted)).toEqual(current(VERSION.V3))
     }
+  })
+
+  it('does not rewrite a stored V2 selection: useVersion resolves it per chain', () => {
+    expect(migrateVersionState({ version: 2 })).toEqual(current(VERSION.V2))
+    const stored = current(VERSION.V2)
+    expect(migrateVersionState(stored)).toBe(stored)
   })
 
   it('leaves state on the current schema alone', () => {
@@ -54,13 +60,13 @@ describe('migrateVersionState', () => {
   })
 
   it('repairs a current-schema state whose version is not a number', () => {
-    expect(migrateVersionState({ version: 'v3', schema: VERSION_STATE_SCHEMA })).toEqual(current(VERSION.V2))
+    expect(migrateVersionState({ version: 'v3', schema: VERSION_STATE_SCHEMA })).toEqual(current(VERSION.V3))
   })
 })
 
 describe('versionSlice', () => {
-  it('starts on V2 with the current schema', () => {
-    expect(versionSlice.reducer(undefined, { type: '@@INIT' })).toEqual(current(VERSION.V2))
+  it('starts on V3 with the current schema', () => {
+    expect(versionSlice.reducer(undefined, { type: '@@INIT' })).toEqual(current(VERSION.V3))
   })
 
   it('switchVersion keeps the schema, so the selection is never re-migrated', () => {
@@ -125,7 +131,7 @@ describe('store boot with a persisted version', () => {
 
   it('uses the initial state when nothing is stored', () => {
     const store = bootStore()
-    expect(store.getState().version).toEqual({ version: 2, schema: 2 })
+    expect(store.getState().version).toEqual({ version: 3, schema: 2 })
   })
 
   it('leaves the other persisted slices untouched', () => {

@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { ChainId, Pair } from '@brownfi/sdk'
 import { useDispatch, useSelector } from 'react-redux'
 import { switchVersion, versionSelector } from 'state/versionSlice'
 import { useLocation } from 'react-router-dom'
-import { isMainnet, isV3Enabled } from 'connectors'
-import { ROUTER_ADDRESS, ROUTER_ADDRESS_V1, isV3Like, isV4, routerV3Gen, hasV3, VERSION, slugToVersion } from 'lib/sdk/constants/addresses'
+import { isMainnet } from 'connectors'
+import { ROUTER_ADDRESS, isV3Like, isV4, routerV3Gen, hasV3, VERSION, slugToVersion } from 'lib/sdk/constants/addresses'
 import { isV4OnlyChain } from 'lib/sdk/v4/addresses'
 
 export function useVersion({ chainId, pair }: { chainId: number | undefined | null; pair?: Pair | undefined | null }) {
@@ -12,77 +12,48 @@ export function useVersion({ chainId, pair }: { chainId: number | undefined | nu
   const dispatch = useDispatch()
 
   const { version: appVersion } = useSelector(versionSelector)
-  const [stableVersion] = useState(() => appVersion)
 
   const isTest = useMemo(() => {
     const data: { test?: string } = Object.fromEntries(new URLSearchParams(location.search).entries())
     return !!data.test
   }, [location.search])
 
-  // Explicit `?v=` slug from the URL takes precedence over the Redux toggle, so a
-  // V2 pool link (e.g. from Portfolio/Pool list) opens as V2 even when the header
-  // toggle is on V3. No `?v=` (most pages) → undefined → falls back to the toggle.
+  // Explicit `?v=` slug from the URL. BrownFi V2 is archived, so the slug no longer
+  // selects a version for browsing: V3 is the only live version on the chains that
+  // have it. The slug still matters in two cases, both handled below — `?v=v2` on
+  // the remove-liquidity page (the withdrawal path for LP tokens people still hold)
+  // and an old `?v=4` link.
   const urlVersion = useMemo(() => slugToVersion(new URLSearchParams(location.search).get('v')), [location.search])
+  const onRemovePage = !!location.pathname?.startsWith('/remove')
 
   const [version, isDisabled] = useMemo(() => {
     // V4-only chains (OP Mainnet, the V4 RC1 trial) are LOCKED to V4, before every
-    // other rule: V4 reads the chain directly, so neither the mainnet lock list nor
-    // the indexer capability below applies. The V2 address maps still carry a
-    // retired OP entry, which is why this cannot be derived from "has no V2 router"
-    // the way the Robinhood rule below is.
+    // other rule: V4 reads the chain directly. The V2 address maps still carry a
+    // retired OP entry, which is why this cannot be derived from "has no V2 router".
     if (isV4OnlyChain(chainId)) return [VERSION.V4, true]
-    // Effective selection: an explicit URL `?v=` slug wins over the stored toggle.
-    // V4 exists only on the V4-only chains handled above, so a V4 selection here is
-    // an old `?v=4` link (V3's raw number before the renumbering) or a toggle value
-    // carried over from OP: resolve it to V3 where V3 is deployed, else V2.
-    const requested = urlVersion ?? stableVersion
-    const selected = isV4(requested) ? (hasV3(chainId ?? undefined) ? VERSION.V3 : VERSION.V2) : requested
-    // Robinhood (and any future V3-only chain) has NO V2 deployment — it lives only
-    // in the V3 maps, not ROUTER_ADDRESS. Force V3 and LOCK the
-    // toggle so a stale/default V2 selection can't resolve to a non-existent V2 here.
-    if (hasV3(chainId ?? undefined) && !ROUTER_ADDRESS[chainId as number]) {
+    // The V1 chains (Viction, U2U) live on mainnet only and never had V2 or V3.
+    if (isMainnet && [ChainId.VICTION_MAINNET, ChainId.U2U_MAINNET].includes(chainId as number)) {
+      return [1, true]
+    }
+    if (hasV3(chainId ?? undefined)) {
+      // Funds safety: V2 is archived but its contracts still hold user liquidity.
+      // An explicit `?v=v2` on /remove keeps resolving to V2 so the page reads the
+      // V2 pair and calls the V2 router — everything there is on-chain, no indexer.
+      // Only where a V2 router exists (Robinhood and Hemi never had one).
+      if (urlVersion === VERSION.V2 && onRemovePage && ROUTER_ADDRESS[chainId as number]) {
+        return [VERSION.V2, true]
+      }
+      // Everything else resolves to V3, whatever is stored or in the URL: a stored
+      // V2 toggle from before the archive, an old `?v=v2` pool link, a V4 selection
+      // carried over from OP, or an old `?v=4` link (V3's raw number before the
+      // renumbering). Locked: there is no second version to switch to.
       return [VERSION.V3, true]
     }
-    // V3 not available when API doesn't support /indexer/v3 (prod API today).
-    // Mainnet keeps its per-chain lock list because the V1 chains (Viction,
-    // U2U) live on mainnet only.
-    if (isMainnet) {
-      if ([ChainId.VICTION_MAINNET, ChainId.U2U_MAINNET].includes(chainId as number)) {
-        return [1, true]
-      }
-      // Chains with V3 deployed honor the V2 / V3 toggle on
-      // production; any other stored selection falls back to V2. (This is what
-      // makes the V3 release selectable — previously every mainnet
-      // chain was locked to V2.)
-      if (hasV3(chainId ?? undefined)) {
-        return [selected === VERSION.V3 ? VERSION.V3 : 2, false]
-      }
-      // Remaining mainnet chains are V2-only (no V3 deployment).
-      if (
-        [
-          ChainId.BSC_MAINNET,
-          ChainId.SEI_MAINNET,
-          ChainId.MONAD,
-          ChainId.ARBITRUM_SEPOLIA,
-          ChainId.SEPOLIA,
-        ].includes(chainId as number)
-      ) {
-        return [2, true]
-      }
-      return [2, false]
-    }
-    // Non-mainnet env (beta/testnet). If the API doesn't have V3 (e.g. beta
-    // deployment pointing at prod API), force V2 to prevent /indexer/v3
-    // 404s. Otherwise honour the effective selection (URL slug or stored toggle).
-    if (!isV3Enabled) return [2, true]
-    const selectedVersion = selected
-    if (selectedVersion === 1 && !ROUTER_ADDRESS_V1[chainId as number]) return [2, false]
-    if (isV3Like(selectedVersion) && !routerV3Gen(selectedVersion)[chainId as number]) return [2, false]
-    // A stored or URL selection that is not a live version (an unknown number)
-    // has no toggle entry, so fall back to V2.
-    if (selectedVersion !== 1 && selectedVersion !== VERSION.V2 && !isV3Like(selectedVersion)) return [2, false]
-    return [selectedVersion, false]
-  }, [chainId, stableVersion, urlVersion])
+    // No V3 on this chain (Monad, BSC, SEI, Sepolia…): V2 is the only deployment.
+    // It is archived — its indexer is gone (enableGraphQL below is false and
+    // utils/graphql refuses V2 queries) — but on-chain reads and withdrawals work.
+    return [VERSION.V2, true]
+  }, [chainId, urlVersion, onRemovePage])
 
   const dispatchSwitchVersion = (version: number) => {
     dispatch(switchVersion(version))
@@ -130,24 +101,11 @@ export function useVersion({ chainId, pair }: { chainId: number | undefined | nu
   }, [pair?.liquidityToken.address, version])
 
   const enableGraphQL = useMemo(() => {
-    // V2 indexer chains are listed explicitly because not every V2 deployment
-    // also has an indexer. V3 follows a simpler rule: any chain with a V3
-    // router has a V3 indexer (router + indexer ship together), so we derive
-    // from the address map directly. Adding a chain to ROUTER_ADDRESS_V3
-    // unlocks both contract calls and indexer queries.
-    const v2Chains = [
-      ChainId.BERA_MAINNET,
-      ChainId.ARBITRUM_MAINNET,
-      ChainId.BASE_MAINNET,
-      ChainId.BSC_MAINNET,
-      ChainId.HYPER_EVM,
-      ChainId.LINEA_MAINNET,
-      ChainId.SEI_MAINNET,
-      ChainId.MONAD,
-    ]
-    if (version === 2) return v2Chains.includes(chainId as number)
+    // Only V3 has an indexer. Any chain with a V3 router has a V3 indexer (router
+    // + indexer ship together), so we derive from the address map directly.
+    // V2 is archived and its indexer (/indexer) answers HTTP 500 on every chain;
+    // V4 has none: pools and quotes are read on-chain (hooks/v4).
     if (isV3Like(version)) return !!routerV3Gen(version)[chainId as number]
-    // V4 has no indexer: pools and quotes are read on-chain (hooks/v4).
     return false
   }, [chainId, version])
 

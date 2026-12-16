@@ -14,9 +14,12 @@ export interface VersionState {
   schema: typeof VERSION_STATE_SCHEMA
 }
 
-const initialState: VersionState = { version: VERSION.V2, schema: VERSION_STATE_SCHEMA }
+// V3 is the default: BrownFi V2 is archived. A V2 selection stored before the
+// archive is deliberately NOT rewritten here — useVersion resolves it per chain
+// (V3 where V3 is deployed, V2 only on chains that never got V3).
+const initialState: VersionState = { version: VERSION.V3, schema: VERSION_STATE_SCHEMA }
 
-/** Legacy stored number → current number. Anything not listed falls back to V2. */
+/** Legacy stored number → current number. Anything not listed falls back to V3. */
 const LEGACY_VERSION_MAP: Record<number, number> = {
   1: 1,
   2: VERSION.V2,
@@ -39,7 +42,7 @@ export function migrateVersionState(persisted: unknown): VersionState {
     return typeof version === 'number' && Number.isFinite(version) ? (persisted as VersionState) : initialState
   }
   const migrated = typeof version === 'number' ? LEGACY_VERSION_MAP[version] : undefined
-  return { version: migrated ?? VERSION.V2, schema: VERSION_STATE_SCHEMA }
+  return { version: migrated ?? VERSION.V3, schema: VERSION_STATE_SCHEMA }
 }
 
 export const versionSlice = createSlice({
