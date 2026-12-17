@@ -46,6 +46,11 @@ export const V4_ERROR_REGISTRY: Record<string, V4ErrorEntry> = {
   UnknownPool: { label: 'Pool not found', hint: 'This pool is not registered on BrownFi V4.' },
   Paused: { label: 'Protocol paused', hint: 'BrownFi V4 is paused by its guardian. Removing liquidity still works.' },
   Unauthorized: { label: 'Not authorized', hint: 'Your wallet is not allowed to perform this action.' },
+  InvalidPoolConfig: {
+    label: 'Parameters rejected',
+    hint: 'The pool refused these parameters: a value is outside the protocol bounds, moves too far in one update, or does not fit the pool oracle.',
+  },
+  InvalidOracleDescriptor: { label: 'Oracle configuration rejected', hint: 'The pool oracle does not accept this configuration.' },
   UnsupportedToken: { label: 'Unsupported token', hint: 'This token cannot be used with this pool.' },
   LiquidityChangedAfterSwap: {
     label: 'Swap blocked after a liquidity change',
