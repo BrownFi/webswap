@@ -44,6 +44,7 @@ import { aprToApy, formatNumber, formatNumberLambda, formatPrice, formatCompactP
 import { competitorBestReference, CompetitorPairData } from 'services/competitors'
 import { deriveLiquidityMetrics, formatLiquidityBreakdown, parseStakeLpAmount } from './liquidityUtils'
 import { PairSettingsModal } from './PairSettingsModal'
+import { V4PoolSettingsModal } from './V4PoolSettingsModal'
 import { merklCampaignPool, PairStats, usePoolStats, computeV3FeeApr } from './usePoolStats'
 
 const formatFeeApy = (value: number | undefined): string => {
@@ -152,9 +153,15 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
   const removePath = v4
     ? v4RemovePath(pair.chainId, v4LinkTarget(v4))
     : `/remove/${orderedCurrencyIds(unwrappedToken(pair.token0), unwrappedToken(pair.token1), chainId, pairStats?.quoteTokenIndex).join('/')}`
-  // The V2/V3 pair-settings modal writes PairConfig; V4 parameters are set by the pool curator elsewhere.
-  const canEditSettings = !isMainnet && !!account && !v4
+  // V2/V3 open the PairConfig modal; V4 opens the Core.setParams modal (curator only, checked inside).
+  const canEditSettings = !isMainnet && !!account
   const [showSettings, setShowSettings] = useState(false)
+  // V4 pools read base/quote (ETH/USDC), the order the row itself shows.
+  const v4PairLabel = v4
+    ? (v4.base.toLowerCase() === pair.token0.address.toLowerCase() ? [pair.token0, pair.token1] : [pair.token1, pair.token0])
+        .map((t) => getTokenSymbol(unwrappedToken(t), pair.chainId) ?? t.symbol)
+        .join('/')
+    : ''
 
   const iskHYPEUSDT = pair.liquidityToken.address === '0xBb78f5ad054CAC4274813b6A4BBcC47D75a18BC3' // HYPE/USD₮0
 
@@ -687,7 +694,18 @@ export default function FullPositionCard({ pair, pairStats, border, competitor, 
         )}
       </AutoColumn>
 
-      {showSettings && <PairSettingsModal isOpen={showSettings} onDismiss={() => setShowSettings(false)} pair={pair} currentValues={devStats} quoteTokenIndex={pairStats?.quoteTokenIndex} />}
+      {showSettings &&
+        (v4 ? (
+          <V4PoolSettingsModal
+            isOpen={showSettings}
+            onDismiss={() => setShowSettings(false)}
+            chainId={pair.chainId}
+            poolId={v4.poolId}
+            pairLabel={v4PairLabel}
+          />
+        ) : (
+          <PairSettingsModal isOpen={showSettings} onDismiss={() => setShowSettings(false)} pair={pair} currentValues={devStats} quoteTokenIndex={pairStats?.quoteTokenIndex} />
+        ))}
     </StyledPositionCard>
   )
 }

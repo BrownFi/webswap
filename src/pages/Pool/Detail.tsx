@@ -52,6 +52,9 @@ const YourPositionCard = lazy(() =>
 const PairSettingsModal = lazy(() =>
   import('components/PositionCard/PairSettingsModal').then((m) => ({ default: m.PairSettingsModal })),
 )
+const V4PoolSettingsModal = lazy(() =>
+  import('components/PositionCard/V4PoolSettingsModal').then((m) => ({ default: m.V4PoolSettingsModal })),
+)
 
 const GET_PAIR = `
   query PairDetail($id: ID!) {
@@ -533,7 +536,7 @@ function PoolDetailInner({
                 </span>
               )}
               {isV3Like(version) && <V3ExtraParams devStats={devStats} />}
-              {account && !v4 && (
+              {account && (
                 <Settings
                   size="14"
                   className="cursor-pointer"
@@ -647,7 +650,7 @@ function PoolDetailInner({
                   </span>
                 )}
                 {isV3Like(version) && <V3ExtraParams devStats={devStats} />}
-                {account && !v4 && (
+                {account && (
                   <Settings
                     size="14"
                     className="cursor-pointer"
@@ -660,13 +663,23 @@ function PoolDetailInner({
 
             {showSettings && (
               <Suspense fallback={null}>
-                <PairSettingsModal
-                  isOpen={showSettings}
-                  onDismiss={() => setShowSettings(false)}
-                  pair={pair}
-                  currentValues={devStats}
-                  quoteTokenIndex={pairRaw.quoteTokenIndex}
-                />
+                {v4 ? (
+                  <V4PoolSettingsModal
+                    isOpen={showSettings}
+                    onDismiss={() => setShowSettings(false)}
+                    chainId={pair.chainId}
+                    poolId={v4.poolId}
+                    pairLabel={`${balanceL.sym}/${balanceR.sym}`}
+                  />
+                ) : (
+                  <PairSettingsModal
+                    isOpen={showSettings}
+                    onDismiss={() => setShowSettings(false)}
+                    pair={pair}
+                    currentValues={devStats}
+                    quoteTokenIndex={pairRaw.quoteTokenIndex}
+                  />
+                )}
               </Suspense>
             )}
 
