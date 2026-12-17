@@ -35,7 +35,10 @@ import {
   buildV4AddLiquidityTx,
   buildV4ClaimFeesTx,
   buildV4RemoveLiquidityTx,
+  buildV4SetParamsTx,
   buildV4SwapTx,
+  fetchV4ParamContext,
+  validateV4Params,
   clearV4PoolScanCache,
   configAbi,
   describeV4Error,
@@ -363,4 +366,32 @@ describe.skipIf(!mode)(`V4 end-to-end on OP (${mode ?? 'skipped'})`, () => {
     console.log(`removeLiquidity: ${shares} shares → ${fmt(expected.base, 18)} WETH + ${fmt(expected.quote, 6)} USDC, gas ${removed.gasUsed}`)
 
   }, 600_000)
+
+  it('lets only the curator change parameters through Core.setParams, within the step limit', async () => {
+    await refreshPool()
+    const prev = { ...pool.params } as Record<string, number>
+    // The sim driver's client has no getBlock; the wall clock stands in for the block time.
+    const reader = { ...(driver.client as any), getBlock: async () => ({ timestamp: BigInt(Math.floor(Date.now() / 1000)) }) }
+    const ctx = await fetchV4ParamContext(reader, op, pool.oracleId, pool.curator)
+    const validate = (next: Record<string, number>) =>
+      validateV4Params(next as any, prev as any, { bounds: ctx.bounds, audited: ctx.audited, lastParamUpdate: pool.lastParamUpdate, now: ctx.now })
+
+    // Too big a step: the app flags the field, and the contract agrees.
+    const tooFar = { ...prev, fee: prev.fee * 3 }
+    expect(validate(tooFar).fee).toBeTruthy()
+    const rejected = await driver.send(pool.curator, buildV4SetParamsTx(op, poolId, tooFar as any)).catch((e) => e)
+    expect((rejected as V4RevertError).reason).toBe('InvalidPoolConfig')
+
+    // A valid change from a wallet that is not the curator: Unauthorized.
+    const next = { ...prev, fee: Math.round(prev.fee * 1.1) }
+    expect(validate(next)).toEqual({})
+    const stranger = await driver.send(STRANGER, buildV4SetParamsTx(op, poolId, next as any)).catch((e) => e)
+    expect((stranger as V4RevertError).reason).toBe('Unauthorized')
+
+    // The curator: lands, and the app reads the new fee back.
+    const set = await driver.send(pool.curator, buildV4SetParamsTx(op, poolId, next as any))
+    await refreshPool()
+    expect(pool.params.fee).toBe(next.fee)
+    console.log(`setParams: fee ${prev.fee} → ${pool.params.fee} (raw, 1e8 = 100%) by curator ${pool.curator}, gas ${set.gasUsed}`)
+  }, 300_000)
 })
