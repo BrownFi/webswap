@@ -1,4 +1,6 @@
-const GIGADEX_POOLS_URL = 'https://edge.gigadex.fi/v1/global/pools?chainId=4663'
+// Same-origin proxy (functions/gigadex): edge.gigadex.fi sends no CORS headers, so a
+// direct browser fetch from app.brownfi.io is blocked.
+const GIGADEX_POOLS_URL = '/gigadex/v1/global/pools?chainId=4663'
 
 interface GigaDexPoolRaw {
   id?: string

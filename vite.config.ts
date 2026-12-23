@@ -97,6 +97,12 @@ export default defineConfig({
     // User-Agent) so the browser hits same-origin and dodges Kyber's Cloudflare
     // 403/bot-wall (which returns no CORS headers). Prod uses the CF Function.
     proxy: {
+      // Dev mirror of functions/gigadex: GigaDex sends no CORS headers.
+      '/gigadex': {
+        target: 'https://edge.gigadex.fi',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/gigadex/, ''),
+      },
       '/kyber-agg': {
         target: 'https://aggregator-api.kyberswap.com',
         changeOrigin: true,

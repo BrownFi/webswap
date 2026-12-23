@@ -2,6 +2,7 @@
   "outputDirectory": "build",
   "rewrites": [
     { "source": "/kyber-agg/:path*", "destination": "https://aggregator-api.kyberswap.com/:path*" },
+    { "source": "/gigadex/:path*", "destination": "https://edge.gigadex.fi/:path*" },
     { "source": "/(.*)", "destination": "/" }
   ]
 }
